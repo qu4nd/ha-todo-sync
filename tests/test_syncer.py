@@ -1124,6 +1124,37 @@ def test_parse_rejects_invalid_identity_without_exposing_summary(syncer):
         )
 
 
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"status": "completed"},
+        {"summary": None, "status": "completed"},
+        {"summary": "", "status": "completed"},
+        {"summary": "  ", "status": "completed"},
+    ],
+)
+def test_parse_ignores_completed_items_without_summary(syncer, item):
+    syncer._supports_description = lambda _entity_id: True
+
+    assert syncer._parse("todo.a", [item]) == {}
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"status": "needs_action"},
+        {"summary": None, "status": "needs_action"},
+        {"summary": "", "status": "needs_action"},
+        {"summary": "  ", "status": "needs_action"},
+    ],
+)
+def test_parse_still_rejects_open_items_without_summary(syncer, item):
+    syncer._supports_description = lambda _entity_id: True
+
+    with pytest.raises(_InvalidItemIdentityError, match="missing_or_empty_summary"):
+        syncer._parse("todo.a", [item])
+
+
 @pytest.mark.asyncio
 async def test_invalid_identity_is_classified_and_logged_without_item_content(
     syncer, caplog
