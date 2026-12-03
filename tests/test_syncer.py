@@ -1139,6 +1139,23 @@ def test_parse_ignores_completed_items_without_summary(syncer, item):
     assert syncer._parse("todo.a", [item]) == {}
 
 
+def test_parse_ignores_nameless_completed_item_without_dropping_other_items(syncer):
+    syncer._supports_description = lambda _entity_id: True
+
+    parsed = syncer._parse(
+        "todo.a",
+        [
+            {"summary": "Milk", "status": "needs_action", "uid": "open"},
+            {"summary": "  ", "status": "completed", "uid": "nameless"},
+            {"summary": "Bread", "status": "completed", "uid": "done"},
+        ],
+    )
+
+    assert set(parsed) == {_identity("Milk", ""), _identity("Bread", "")}
+    assert parsed[_identity("Milk", "")]["uid"] == "open"
+    assert parsed[_identity("Bread", "")]["uid"] == "done"
+
+
 @pytest.mark.parametrize(
     "item",
     [
