@@ -64,6 +64,47 @@ async def test_fetch_requests_open_items_only(syncer):
     )
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_items", [None, {}, "not-a-list"])
+async def test_fetch_rejects_invalid_items_response(syncer, invalid_items):
+    response = {"todo.a": {"items": invalid_items}}
+    with patch.object(
+        type(syncer.hass.services), "async_call", autospec=True
+    ) as async_call:
+        async_call.return_value = response
+
+        with pytest.raises(ValueError, match="items"):
+            await syncer._fetch("todo.a")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed_entity", ["todo.a", "todo.b"])
+async def test_invalid_list_response_keeps_snapshot_and_does_not_apply_changes(
+    syncer, failed_entity
+):
+    old = item("Milk")
+    syncer._snapshot = {_identity("Milk", ""): old}
+
+    async def get_items(_services, _domain, _service, data, **_kwargs):
+        entity_id = data["entity_id"]
+        items = None if entity_id == failed_entity else [
+            {"summary": "Milk", "status": "needs_action", "description": ""}
+        ]
+        return {entity_id: {"items": items}}
+
+    syncer._apply = AsyncMock()
+    with patch.object(
+        type(syncer.hass.services), "async_call", autospec=True,
+        side_effect=get_items,
+    ):
+        with pytest.raises(_TodoListReadError, match=failed_entity):
+            await syncer._sync("todo.a")
+
+    assert syncer._snapshot == {_identity("Milk", ""): old}
+    syncer._apply.assert_not_awaited()
+    syncer._store._store.async_save.assert_not_awaited()
+
+
 def item(name, status="needs_action", description=""):
     return {
         "title": name,
