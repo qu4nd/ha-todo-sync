@@ -393,7 +393,13 @@ class TodoSyncer:
             blocking=True,
             return_response=True,
         )
-        return resp[entity_id]["items"]
+        try:
+            items = resp[entity_id]["items"]
+        except (KeyError, TypeError) as err:
+            raise ValueError("To-do list response is missing its items array") from err
+        if not isinstance(items, list):
+            raise ValueError("To-do list response items must be a list")
+        return items
 
     def _duplicate_cleanup_plan(self, entity_id: str, raw: list[dict]) -> list[str]:
         """Return the UIDs of extra open occurrences, grouped by logical identity."""
