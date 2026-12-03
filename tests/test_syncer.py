@@ -599,6 +599,119 @@ async def test_delete_uses_uid_for_duplicate_summary(syncer):
     )
 
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("trigger", "destination", "winning_description"),
+    [
+        ("todo.a", "todo.b", "skim"),
+        ("todo.b", "todo.a", "oat"),
+        (None, "todo.b", "skim"),
+    ],
+)
+async def test_conflicting_changes_use_latest_trigger_or_a_for_periodic_run(
+    syncer, trigger, destination, winning_description
+):
+    key = _identity("Milk", "")
+    syncer._snapshot = {key: item("Milk", description="whole")}
+    items_a = [
+        {"summary": "Milk", "description": "skim", "status": "needs_action"}
+    ]
+    items_b = [
+        {"summary": "Milk", "description": "oat", "status": "needs_action"}
+    ]
+    syncer._fetch = AsyncMock(side_effect=[items_a, items_b])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock(return_value=True)
+
+    await syncer._sync(trigger)
+
+    winning_item = item("Milk", description=winning_description)
+    destination_items = (
+        {key: item("Milk", description="oat")}
+        if destination == "todo.b"
+        else {key: item("Milk", description="skim")}
+    )
+    syncer._apply.assert_awaited_once_with(
+        destination, destination_items, key, winning_item
+    )
+    assert syncer._snapshot == {key: winning_item}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trigger", ["todo.a", "todo.b", None])
+async def test_one_sided_change_wins_regardless_of_trigger(syncer, trigger):
+    key = _identity("Milk", "")
+    baseline = item("Milk", description="whole")
+    changed = item("Milk", description="skim")
+    syncer._snapshot = {key: baseline}
+    syncer._fetch = AsyncMock(side_effect=[
+        [{"summary": "Milk", "description": "skim", "status": "needs_action"}],
+        [{"summary": "Milk", "description": "whole", "status": "needs_action"}],
+    ])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock(return_value=True)
+
+    await syncer._sync(trigger)
+
+    syncer._apply.assert_awaited_once_with(
+        "todo.b", {key: baseline}, key, changed
+    )
+    assert syncer._snapshot == {key: changed}
+
+
+@pytest.mark.asyncio
+async def test_converged_changes_do_not_cause_a_write(syncer):
+    key = _identity("Milk", "")
+    syncer._snapshot = {key: item("Milk", description="whole")}
+    converged = [{"summary": "Milk", "description": "skim", "status": "needs_action"}]
+    syncer._fetch = AsyncMock(side_effect=[converged, converged])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock()
+
+    await syncer._sync("todo.a")
+
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {key: item("Milk", description="skim")}
+
+
+@pytest.mark.asyncio
+async def test_stale_provider_read_after_create_does_not_delete_source_item(syncer):
+    key = _identity("Milk", "")
+    source_raw = [{"summary": "Milk", "description": "", "status": "needs_action"}]
+    syncer._supports_description = lambda _entity_id: True
+    syncer._fetch = AsyncMock(side_effect=[
+        source_raw, [],       # First run: create on B.
+        source_raw, [],       # Second run: B still reports the stale empty list.
+    ])
+    syncer._apply = AsyncMock(return_value=True)
+
+    await syncer._sync("todo.a")
+    pending_id = syncer._pending_key("todo.b", key)
+    assert pending_id in syncer._pending_writes
+
+    await syncer._sync("todo.b")
+
+    syncer._apply.assert_awaited_once_with("todo.b", {}, key, item("Milk"))
+    assert syncer._snapshot == {key: item("Milk")}
+    assert pending_id in syncer._pending_writes
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_title_without_uid_is_not_used_for_deletion(syncer):
+    key = _identity("Pizza", "4 Käse")
+    current = {
+        key: item("Pizza", description="4 Käse"),
+        _identity("Pizza", "4 Stagioni"): item("Pizza", description="4 Stagioni"),
+    }
+    syncer._call = AsyncMock()
+
+    with pytest.raises(RuntimeError, match="duplicate to-do summaries without item UIDs"):
+        await syncer._apply("todo.a", current, key, None)
+
+    syncer._call.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_new_item_on_a_is_applied_to_b(syncer):
     source = item("Milch", description="3")
