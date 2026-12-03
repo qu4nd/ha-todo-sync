@@ -604,11 +604,18 @@ async def test_delete_uses_uid_for_duplicate_summary(syncer):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("trigger", ["todo.a", "todo.b", None])
 async def test_delete_vs_completion_preserves_history_without_writes(syncer, trigger):
-    key = _identity("Milk", "")
-    syncer._snapshot = {key: item("Milk")}
+    milk_key = _identity("Milk", "")
+    bread_key = _identity("Bread", "")
+    syncer._snapshot = {
+        milk_key: item("Milk"),
+        bread_key: item("Bread"),
+    }
     syncer._fetch = AsyncMock(side_effect=[
-        [],
-        [{"summary": "Milk", "status": "completed", "description": ""}],
+        [{"summary": "Bread", "status": "needs_action", "description": ""}],
+        [
+            {"summary": "Milk", "status": "completed", "description": ""},
+            {"summary": "Bread", "status": "needs_action", "description": ""},
+        ],
     ])
     syncer._supports_description = lambda _entity_id: True
     syncer._apply = AsyncMock()
@@ -618,7 +625,7 @@ async def test_delete_vs_completion_preserves_history_without_writes(syncer, tri
     # Deletion and completion are both changes from the open baseline. Completed
     # provider history is deliberately not recreated or removed on the other side.
     syncer._apply.assert_not_awaited()
-    assert syncer._snapshot == {}
+    assert syncer._snapshot == {bread_key: item("Bread")}
 
 
 @pytest.mark.asyncio
