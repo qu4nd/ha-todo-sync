@@ -599,6 +599,101 @@ async def test_delete_uses_uid_for_duplicate_summary(syncer):
     )
 
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trigger", ["todo.a", "todo.b", None])
+async def test_delete_vs_completion_preserves_history_without_writes(syncer, trigger):
+    milk_key = _identity("Milk", "")
+    bread_key = _identity("Bread", "")
+    syncer._snapshot = {
+        milk_key: item("Milk"),
+        bread_key: item("Bread"),
+    }
+    syncer._fetch = AsyncMock(side_effect=[
+        [{"summary": "Bread", "status": "needs_action", "description": ""}],
+        [
+            {"summary": "Milk", "status": "completed", "description": ""},
+            {"summary": "Bread", "status": "needs_action", "description": ""},
+        ],
+    ])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock()
+
+    await syncer._sync(trigger)
+
+    # Deletion and completion are both changes from the open baseline. Completed
+    # provider history is deliberately not recreated or removed on the other side.
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {bread_key: item("Bread")}
+
+
+@pytest.mark.asyncio
+async def test_different_renames_on_both_lists_are_treated_as_separate_items(syncer):
+    old_key = _identity("Milk", "whole")
+    skim_key = _identity("Milk", "skim")
+    oat_key = _identity("Milk", "oat")
+    syncer._snapshot = {old_key: item("Milk", description="whole")}
+    syncer._fetch = AsyncMock(side_effect=[
+        [{"summary": "Milk", "description": "skim", "status": "needs_action"}],
+        [{"summary": "Milk", "description": "oat", "status": "needs_action"}],
+    ])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock(return_value=True)
+
+    await syncer._sync("todo.a")
+
+    actual_writes = {
+        (call.args[0], call.args[2], call.args[3]["description"])
+        for call in syncer._apply.await_args_list
+    }
+    assert actual_writes == {
+        ("todo.b", skim_key, "skim"),
+        ("todo.a", oat_key, "oat"),
+    }
+    assert syncer._snapshot == {
+        skim_key: item("Milk", description="skim"),
+        oat_key: item("Milk", description="oat"),
+    }
+
+
+@pytest.mark.asyncio
+async def test_stale_provider_read_after_create_does_not_delete_source_item(syncer):
+    key = _identity("Milk", "")
+    source_raw = [{"summary": "Milk", "description": "", "status": "needs_action"}]
+    syncer._supports_description = lambda _entity_id: True
+    syncer._fetch = AsyncMock(side_effect=[
+        source_raw, [],       # First run: create on B.
+        source_raw, [],       # Second run: B still reports the stale empty list.
+    ])
+    syncer._apply = AsyncMock(return_value=True)
+
+    await syncer._sync("todo.a")
+    pending_id = syncer._pending_key("todo.b", key)
+    assert pending_id in syncer._pending_writes
+
+    await syncer._sync("todo.b")
+
+    syncer._apply.assert_awaited_once_with("todo.b", {}, key, item("Milk"))
+    assert syncer._snapshot == {key: item("Milk")}
+    assert pending_id in syncer._pending_writes
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_title_without_uid_is_not_used_for_deletion(syncer):
+    key = _identity("Pizza", "4 Käse")
+    current = {
+        key: item("Pizza", description="4 Käse"),
+        _identity("Pizza", "4 Stagioni"): item("Pizza", description="4 Stagioni"),
+    }
+    syncer._call = AsyncMock()
+
+    with pytest.raises(RuntimeError, match="duplicate to-do summaries without item UIDs"):
+        await syncer._apply("todo.a", current, key, None)
+
+    syncer._call.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_new_item_on_a_is_applied_to_b(syncer):
     source = item("Milch", description="3")
