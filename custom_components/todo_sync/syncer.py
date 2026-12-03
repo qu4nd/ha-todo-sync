@@ -464,6 +464,11 @@ class TodoSyncer:
                 raise _InvalidItemIdentityError(entity_id, "invalid_item_record")
             summary = item.get("summary")
             if not isinstance(summary, str) or not summary.strip():
+                # Home Assistant allows completed entries without a title. They are
+                # history, not active content, and cannot participate in identity-based
+                # synchronization. Keep rejecting nameless open entries.
+                if item.get("status") == DONE:
+                    continue
                 raise _InvalidItemIdentityError(entity_id, "missing_or_empty_summary")
             title = summary.strip()
             description = item.get("description")
