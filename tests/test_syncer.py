@@ -600,79 +600,54 @@ async def test_delete_uses_uid_for_duplicate_summary(syncer):
 
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("trigger", "destination", "winning_description"),
-    [
-        ("todo.a", "todo.b", "skim"),
-        ("todo.b", "todo.a", "oat"),
-        (None, "todo.b", "skim"),
-    ],
-)
-async def test_conflicting_changes_use_latest_trigger_or_a_for_periodic_run(
-    syncer, trigger, destination, winning_description
-):
-    key = _identity("Milk", "")
-    syncer._snapshot = {key: item("Milk", description="whole")}
-    items_a = [
-        {"summary": "Milk", "description": "skim", "status": "needs_action"}
-    ]
-    items_b = [
-        {"summary": "Milk", "description": "oat", "status": "needs_action"}
-    ]
-    syncer._fetch = AsyncMock(side_effect=[items_a, items_b])
-    syncer._supports_description = lambda _entity_id: True
-    syncer._apply = AsyncMock(return_value=True)
-
-    await syncer._sync(trigger)
-
-    winning_item = item("Milk", description=winning_description)
-    destination_items = (
-        {key: item("Milk", description="oat")}
-        if destination == "todo.b"
-        else {key: item("Milk", description="skim")}
-    )
-    syncer._apply.assert_awaited_once_with(
-        destination, destination_items, key, winning_item
-    )
-    assert syncer._snapshot == {key: winning_item}
-
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("trigger", ["todo.a", "todo.b", None])
-async def test_one_sided_change_wins_regardless_of_trigger(syncer, trigger):
+async def test_delete_vs_completion_preserves_history_without_writes(syncer, trigger):
     key = _identity("Milk", "")
-    baseline = item("Milk", description="whole")
-    changed = item("Milk", description="skim")
-    syncer._snapshot = {key: baseline}
+    syncer._snapshot = {key: item("Milk")}
+    syncer._fetch = AsyncMock(side_effect=[
+        [],
+        [{"summary": "Milk", "status": "completed", "description": ""}],
+    ])
+    syncer._supports_description = lambda _entity_id: True
+    syncer._apply = AsyncMock()
+
+    await syncer._sync(trigger)
+
+    # Deletion and completion are both changes from the open baseline. Completed
+    # provider history is deliberately not recreated or removed on the other side.
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {}
+
+
+@pytest.mark.asyncio
+async def test_different_renames_on_both_lists_are_treated_as_separate_items(syncer):
+    old_key = _identity("Milk", "whole")
+    skim_key = _identity("Milk", "skim")
+    oat_key = _identity("Milk", "oat")
+    syncer._snapshot = {old_key: item("Milk", description="whole")}
     syncer._fetch = AsyncMock(side_effect=[
         [{"summary": "Milk", "description": "skim", "status": "needs_action"}],
-        [{"summary": "Milk", "description": "whole", "status": "needs_action"}],
+        [{"summary": "Milk", "description": "oat", "status": "needs_action"}],
     ])
     syncer._supports_description = lambda _entity_id: True
     syncer._apply = AsyncMock(return_value=True)
 
-    await syncer._sync(trigger)
-
-    syncer._apply.assert_awaited_once_with(
-        "todo.b", {key: baseline}, key, changed
-    )
-    assert syncer._snapshot == {key: changed}
-
-
-@pytest.mark.asyncio
-async def test_converged_changes_do_not_cause_a_write(syncer):
-    key = _identity("Milk", "")
-    syncer._snapshot = {key: item("Milk", description="whole")}
-    converged = [{"summary": "Milk", "description": "skim", "status": "needs_action"}]
-    syncer._fetch = AsyncMock(side_effect=[converged, converged])
-    syncer._supports_description = lambda _entity_id: True
-    syncer._apply = AsyncMock()
-
     await syncer._sync("todo.a")
 
-    syncer._apply.assert_not_awaited()
-    assert syncer._snapshot == {key: item("Milk", description="skim")}
+    actual_writes = {
+        (call.args[0], call.args[2], call.args[3]["description"])
+        for call in syncer._apply.await_args_list
+    }
+    assert actual_writes == {
+        ("todo.b", skim_key, "skim"),
+        ("todo.a", oat_key, "oat"),
+    }
+    assert syncer._snapshot == {
+        skim_key: item("Milk", description="skim"),
+        oat_key: item("Milk", description="oat"),
+    }
 
 
 @pytest.mark.asyncio
