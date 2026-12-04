@@ -46,6 +46,9 @@ from .storage import TodoSyncStorage
 
 _LOGGER = logging.getLogger(__name__)
 
+# A missing entity during startup is expected; warn only if it stays missing.
+MISSING_ENTITY_WARNING_SECONDS = 300
+
 
 def _identity(name: str, description: str) -> ItemKey:
     """Build the normalized identity shared by all providers."""
@@ -115,6 +118,8 @@ class TodoSyncer:
         self._last_synced_items = 0
         self._last_write_error_type: str | None = None
         self._sync_deferred = False
+        self._waiting_since: float | None = None
+        self._waiting_warning_logged = False
         self._status = SyncStatus()
         self._status_listeners = []
         # Transient states (notably syncing) stay in memory and are not persisted.
@@ -265,18 +270,34 @@ class TodoSyncer:
                 or self._status.waiting_entity != entity_id
                 or self._status.waiting_state != entity_state
             )
+            now = time.monotonic()
+            if changed or self._waiting_since is None:
+                self._waiting_since = now
+                self._waiting_warning_logged = False
             await self._set_status(
                 SyncState.WAITING,
                 waiting_entity=entity_id,
                 waiting_state=entity_state,
             )
-            if changed:
+            if entity_state != "missing" and changed:
                 _LOGGER.warning(
                     "sync_event=list_unavailable category=list_unavailable "
                     "list=%s state=%s action=pause",
                     self._list_side(entity_id),
                     entity_state,
                 )
+            elif (
+                entity_state == "missing"
+                and not self._waiting_warning_logged
+                and now - self._waiting_since >= MISSING_ENTITY_WARNING_SECONDS
+            ):
+                _LOGGER.warning(
+                    "sync_event=list_unavailable category=list_unavailable "
+                    "list=%s state=missing action=pause duration_seconds=%d",
+                    self._list_side(entity_id),
+                    MISSING_ENTITY_WARNING_SECONDS,
+                )
+                self._waiting_warning_logged = True
             _LOGGER.debug(
                 "sync_event=retry_scheduled category=list_unavailable "
                 "delay_seconds=%d",
@@ -284,6 +305,8 @@ class TodoSyncer:
             )
             self._schedule(trigger, RETRY_SECONDS)
             return
+        self._waiting_since = None
+        self._waiting_warning_logged = False
         async with self._lock:
             if self._stopped:
                 return
