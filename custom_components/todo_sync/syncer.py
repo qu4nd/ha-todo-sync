@@ -370,7 +370,8 @@ class TodoSyncer:
                 await self._set_status(
                     SyncState.ERROR,
                     last_error=self._now(),
-                    last_error_type=type(err).__name__,                    synced_items=self._last_synced_items,
+                    last_error_type=type(err).__name__,
+                    synced_items=self._last_synced_items,
                 )
             else:
                 if write_failed:
@@ -719,7 +720,8 @@ class TodoSyncer:
         return should_hold
 
     @staticmethod
-    def _pending_key(entity_id: str, key: ItemKey) -> str:        return json.dumps(
+    def _pending_key(entity_id: str, key: ItemKey) -> str:
+        return json.dumps(
             [entity_id, key.storage_key], ensure_ascii=False, separators=(",", ":")
         )
 
