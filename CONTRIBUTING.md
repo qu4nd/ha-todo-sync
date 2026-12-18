@@ -50,6 +50,8 @@ To-do items are matched by the combination of normalized name and description. L
 
 Title interpretation is based on list capabilities, not provider identity. A list with separate-description support may parse its title according to the configured mode (\`legacy\`, \`none\`, \`hyphen\`, or \`colon\`) when its native description is empty. A non-empty native description always takes precedence. A list without separate-description support contributes its complete title as one name; arbitrary titles on such a list are never split. When writing a name/details pair to a list without details, the integration serializes both fields into one title. The saved snapshot restores the original pair when that exact serialized title is read back. If a title-only list contributes an item that is not known to the snapshot, its complete title remains the name when copied to a details-capable list.
 
+This rule applies in both directions and does not depend on the provider brand. In particular, cover all four source/destination combinations in tests: details → details, details → title-only, title-only → details, and title-only → title-only. For title-only input, a delimiter in the text is never sufficient evidence that the user intended a separate description.
+
 \`legacy\` splits at the first space; \`none\` keeps the full title as the name; \`hyphen\` splits at a hyphen (\`-\`) surrounded by whitespace; and \`colon\` splits at a colon (\`:\`) surrounded by whitespace. Both sides must be non-empty. Compact or partially spaced separators remain intact, protecting names such as \`low-fat milk\` and \`AC:DC\`. Outgoing titles use canonical formatting (\`name - description\` or \`name : description\`); Legacy and No split use a space. The mode is fixed when the config entry is created; changing it requires removing and recreating the entry, which resets its synchronization snapshot. Review both lists before re-enabling synchronization after changing the mode.
 
 This snapshot is important: it records the last common set of open items. It lets the integration distinguish a newly added item from an item removed on one side. The integration reads the open list only: Home Assistant's `todo.get_items` default status is `needs_action`. An item that is completed or deleted is therefore absent from the active-list result, and either action is synchronized as removal from the other list. Completed provider history is outside the synchronization scope.
@@ -78,7 +80,8 @@ The workflow opens a manifest-only release pull request. Existing validation and
 - Keep changes focused and avoid provider-specific behavior unless there is a demonstrated compatibility need.
 - Prefer comments that explain *why* a decision or safety check exists; avoid comments that merely repeat the code.
 - Update the English and German translations together when changing user-facing configuration strings.
-- Update the README when user-visible behavior, setup steps, limitations, or examples change.
+- Update the README when user-visible behavior, setup steps, limitations, or examples change. Keep the capability-based explanation consistent across the feature summary, setup instructions, examples, and limitations.
+- For title parsing changes, test all four combinations of source and destination list capabilities, native non-empty descriptions, each parsing mode, snapshot round-trips, and duplicate cleanup. Include regression cases for title-only names that contain configured delimiters.
 - Add or adjust tests for behavior changes. Do not weaken an assertion merely to make a failing test pass; first verify that the test exercises the intended code path.
 - Run `ruff check .` and `PYTHONPATH=. pytest -q` before opening a pull request.
 
