@@ -14,7 +14,7 @@
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
           "remove_duplicates": "Enabled by default for new setups. Completes extra open copies of the same item, keeping one open copy per list. Each extra copy must have a unique provider UID; if the provider cannot identify it safely, synchronization stops and this option must be disabled for that list pair.",
-          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. Hyphen and Colon accept optional spaces. Parsing prefers a delimiter next to whitespace, preserving names such as 'low-fat milk' with the standard spaced output format. If none is found, the first delimiter is used; compact titles with the same delimiter in the name are ambiguous. Both sides must contain text. This mode is fixed after setup. To change it, remove and recreate this config entry. Lists with native description support are unaffected."
+          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. Hyphen and Colon split only when the selected delimiter has whitespace immediately on both sides (for example, 'Milk - 2L' or 'Milk : 2L'). Compact or partially spaced forms remain unchanged, protecting names such as 'low-fat milk' and 'AC:DC'. Both sides must contain text. This mode is fixed after setup. To change it, remove and recreate this config entry. Lists with native description support are unaffected."
         }
       },
       "reconfigure": {
