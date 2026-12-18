@@ -126,7 +126,7 @@ async def test_setup_rejects_the_same_list_twice(hass, enable_custom_integration
             CONF_LIST_B: "todo.list_a",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_SPLIT_TITLE: True,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_LEGACY,
         },
     )
 
@@ -297,7 +297,7 @@ async def test_setup_rejects_an_existing_pair_in_reverse_order(
             CONF_LIST_B: "todo.list_a",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_SPLIT_TITLE: True,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_LEGACY,
         },
     )
 
