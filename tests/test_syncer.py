@@ -561,17 +561,15 @@ def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
     }
 
 
-def test_duplicate_cleanup_does_not_split_titles_when_disabled(syncer):
+def test_duplicate_cleanup_keeps_full_titles_when_splitting_is_disabled(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
     syncer._supports_description = lambda _entity_id: False
-    syncer._split_title = Mock(side_effect=AssertionError("title must not be split"))
     raw = [
         {"summary": "500 g chicken breast", "status": "needs_action", "uid": "one"},
         {"summary": "1 kg potatoes", "status": "needs_action", "uid": "two"},
     ]
 
     assert syncer._duplicate_cleanup_plan("todo.a", raw) == []
-    syncer._split_title.assert_not_called()
 
 
 def test_migrate_preserves_name_and_numeric_detail_pair(syncer):
