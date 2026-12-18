@@ -107,7 +107,7 @@ async def test_status_is_persisted_and_notifies_listeners(syncer):
     assert delay == 5
     assert data_factory() == {
         "snapshot": {}, "status": syncer._status.to_dict(), "pending_writes": {},
-        "split_title": True,
+        "title_split_mode": "legacy",
     }
     syncer._store._store.async_save.assert_not_awaited()
 
