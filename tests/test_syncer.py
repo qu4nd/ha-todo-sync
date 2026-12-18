@@ -428,22 +428,74 @@ def test_split_title_handles_text_details(syncer, title, expected):
     assert syncer._split_title(title) == expected
 
 
-def test_parse_alexa_titles_splits_name_and_details(syncer):
+def test_parse_title_only_list_keeps_complete_titles(syncer):
     syncer._supports_description = lambda _entity_id: False
 
     parsed = syncer._parse(
         "todo.b",
         [
-            {"summary": "Pizza 4 Käse", "status": "needs_action", "uid": "alexa-1"},
-            {"summary": "Pizza 4 Stagioni", "status": "needs_action", "uid": "alexa-2"},
+            {"summary": "Pizza 4 Käse", "status": "needs_action", "uid": "item-1"},
+            {"summary": "Pizza 4 Stagioni", "status": "needs_action", "uid": "item-2"},
         ],
     )
 
     assert set(parsed) == {
-        _identity("Pizza", "4 Käse"),
-        _identity("Pizza", "4 Stagioni"),
+        _identity("Pizza 4 Käse", ""),
+        _identity("Pizza 4 Stagioni", ""),
     }
 
+
+def test_parse_details_capable_list_splits_title_when_native_description_is_empty(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+
+    parsed = syncer._parse(
+        "todo.a",
+        [{"summary": "Eier - 6", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Eier", "6")}
+
+
+
+
+
+def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    key = _identity("Eier - 6", "")
+    syncer._snapshot = {key: item("Eier - 6")}
+
+    aligned = syncer._align_items_to_snapshot(
+        "todo.a",
+        syncer._parse(
+            "todo.a",
+            [{"summary": "Eier - 6", "description": "", "status": "needs_action"}],
+        ),
+    )
+
+    assert set(aligned) == {key}
+    assert aligned[key]["name"] == "Eier - 6"
+    assert aligned[key]["description"] == ""
+
+
+def test_snapshot_restores_details_after_title_serialization(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity("Eier", "6")
+    syncer._snapshot = {key: item("Eier", description="6")}
+
+    aligned = syncer._align_items_to_snapshot(
+        "todo.b",
+        syncer._parse(
+            "todo.b",
+            [{"summary": "Eier - 6", "status": "needs_action"}],
+        ),
+    )
+
+    assert set(aligned) == {key}
+    assert aligned[key]["name"] == "Eier"
+    assert aligned[key]["description"] == "6"
 
 def test_title_splitting_defaults_to_legacy_mode(syncer):
     assert syncer.title_split_mode == TITLE_SPLIT_MODE_LEGACY
@@ -707,7 +759,7 @@ def test_migrate_name_keyed_snapshot(syncer):
     }
 
 
-def test_parse_title_only_provider_splits_pizza_details(syncer):
+def test_parse_title_only_list_keeps_pizza_titles_as_single_names(syncer):
     syncer._supports_description = lambda _entity_id: False
 
     parsed = syncer._parse(
@@ -719,8 +771,8 @@ def test_parse_title_only_provider_splits_pizza_details(syncer):
     )
 
     assert set(parsed) == {
-        _identity("Pizza", "4 Käse"),
-        _identity("Pizza", "4 Stagioni"),
+        _identity("Pizza 4 Käse", ""),
+        _identity("Pizza 4 Stagioni", ""),
     }
 
 
@@ -742,8 +794,8 @@ async def test_sync_keeps_numbered_names_distinct_across_provider_types(syncer):
 
     assert syncer._apply.await_count == 2
     assert set(syncer._snapshot) == {
-        _identity("Pizza", "4 Käse"),
-        _identity("Pizza", "4 Stagioni"),
+        _identity("Pizza 4 Käse", ""),
+        _identity("Pizza 4 Stagioni", ""),
     }
 
 
@@ -1656,7 +1708,7 @@ def test_duplicate_cleanup_stays_disabled_for_legacy_entries(syncer):
     assert syncer.remove_duplicates is False
 
 
-def test_duplicate_cleanup_parses_title_only_provider_identity(syncer):
+def test_duplicate_cleanup_keeps_title_only_titles_as_single_names(syncer):
     syncer._supports_description = lambda _entity_id: False
     raw = [
         {"summary": "Milch 4 Stück", "status": "needs_action", "uid": "one"},
