@@ -491,9 +491,10 @@ async def test_legacy_storage_boolean_is_migrated_to_title_split_mode(syncer):
         await syncer.async_start()
 
     assert syncer.title_split_mode == TITLE_SPLIT_MODE_LEGACY
+    assert syncer._alignment_title_split_mode == TITLE_SPLIT_MODE_NONE
     assert syncer._pending_writes == {}
     saved_data = syncer._store._store.async_save.await_args.args[0]
-    assert saved_data["title_split_mode"] == TITLE_SPLIT_MODE_LEGACY
+    assert saved_data["title_split_mode"] == TITLE_SPLIT_MODE_NONE
     assert "split_title" not in saved_data
 
 
