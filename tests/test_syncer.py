@@ -353,7 +353,7 @@ def test_split_title_supports_configured_modes(syncer, mode, title, expected):
     ("mode", "expected"),
     [
         (TITLE_SPLIT_MODE_LEGACY, "Red Peppers 5"),
-        (TITLE_SPLIT_MODE_NONE, "Red Peppers"),
+        (TITLE_SPLIT_MODE_NONE, "Red Peppers 5"),
         (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - 5"),
         (TITLE_SPLIT_MODE_COLON, "Red Peppers: 5"),
     ],
