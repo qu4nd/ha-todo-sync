@@ -116,8 +116,6 @@ class TodoSyncer:
         self._snapshot: dict[ItemKey, TodoItem] = {}
         # Expected destination values protect against providers that expose writes late.
         self._pending_writes: dict[str, dict] = {}
-        # Keep the persisted mode until one successful sync has aligned old titles.
-        self._alignment_title_split_mode = self.title_split_mode
         self._unsubs: list[CALLBACK_TYPE] = []
         self._debounce: CALLBACK_TYPE | None = None
         # Remember the latest list that caused a run; it breaks simultaneous-change ties.
@@ -142,20 +140,6 @@ class TodoSyncer:
         self._storage_loaded = True
         self._snapshot = self._store.migrate_snapshot((data or {}).get("snapshot", {}))
         self._pending_writes = (data or {}).get("pending_writes", {})
-        # Pending writes use provider-independent identity keys from the previous
-        # parsing mode. They cannot safely be resolved after the identity strategy
-        # changes, but the snapshot is retained: it lets _prepare_items recognize
-        # the same logical entries in their new provider-specific representation.
-        stored_mode = (data or {}).get("title_split_mode")
-        if stored_mode is None:
-            stored_mode = (
-                TITLE_SPLIT_MODE_LEGACY
-                if (data or {}).get("split_title", True)
-                else TITLE_SPLIT_MODE_NONE
-            )
-        self._alignment_title_split_mode = stored_mode
-        if stored_mode != self.title_split_mode:
-            self._pending_writes = {}
         now = time.time()
         self._pending_writes = {
             key: value for key, value in self._pending_writes.items()
@@ -207,7 +191,6 @@ class TodoSyncer:
             self._snapshot,
             self._pending_writes,
             self._persisted_status,
-            title_split_mode=self._alignment_title_split_mode,
         )
 
     async def _save_store(self) -> None:
@@ -583,9 +566,7 @@ class TodoSyncer:
             entity_id, TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         )
 
-    def _title(
-        self, entity_id: str, name: str, desc: str, *, mode: str | None = None
-    ) -> str:
+    def _title(self, entity_id: str, name: str, desc: str) -> str:
         # Title-only providers (notably Alexa) carry details in the title. Keep this
         # translation at the provider boundary; the shared ItemKey remains name/details.
         if not desc or self._supports_description(entity_id) is not False:
@@ -595,7 +576,7 @@ class TodoSyncer:
             TITLE_SPLIT_MODE_NONE: " ",
             TITLE_SPLIT_MODE_HYPHEN: " - ",
             TITLE_SPLIT_MODE_COLON: ": ",
-        }.get(self.title_split_mode if mode is None else mode)
+        }.get(self.title_split_mode)
         if separator is None:
             return name
         return f"{name}{separator}{desc}"
@@ -838,84 +819,14 @@ class TodoSyncer:
                 raise _TodoListReadError(entity_id) from err
         return raw[self.a], raw[self.b]
 
-    def _align_items_to_snapshot(
-        self, entity_id: str, items: dict[ItemKey, TodoItem]
-    ) -> dict[ItemKey, TodoItem]:
-        """Keep known logical identities stable across title-splitting changes."""
-        supports_description = self._supports_description(entity_id)
-        matches_by_item: dict[ItemKey, list[tuple[ItemKey, TodoItem]]] = {}
-
-        for snapshot_key, snapshot_item in self._snapshot.items():
-            if snapshot_item["status"] != OPEN:
-                continue
-            if supports_description is not False:
-                matches = [
-                    key for key, item in items.items()
-                    if item["name"] == snapshot_item["name"]
-                    and item["description"] == snapshot_item["description"]
-                ]
-            else:
-                # A partially successful sync can already have rewritten some
-                # titles with the new separator while other items still use the
-                # previous one. Accept either representation until the snapshot
-                # has been fully reconciled.
-                expected_titles = {
-                    self._title(
-                        entity_id,
-                        snapshot_item["name"],
-                        snapshot_item["description"],
-                        mode=mode,
-                    )
-                    for mode in {
-                        self._alignment_title_split_mode,
-                        self.title_split_mode,
-                    }
-                }
-                matches = [
-                    key for key, item in items.items()
-                    if item["title"] in expected_titles
-                ]
-
-            if len(matches) == 1:
-                matches_by_item.setdefault(matches[0], []).append(
-                    (snapshot_key, snapshot_item)
-                )
-
-        # Only apply one-to-one matches. Ambiguous representations must not be
-        # guessed, and a target key occupied by an unrelated item must not be
-        # overwritten.
-        mappings = {
-            parsed_key: candidates[0]
-            for parsed_key, candidates in matches_by_item.items()
-            if len(candidates) == 1
-        }
-        mapped_keys = set(mappings)
-        mappings = {
-            parsed_key: (snapshot_key, snapshot_item)
-            for parsed_key, (snapshot_key, snapshot_item) in mappings.items()
-            if snapshot_key not in items or snapshot_key in mapped_keys
-        }
-
-        aligned = {
-            key: item for key, item in items.items() if key not in mappings
-        }
-        for parsed_key, (snapshot_key, snapshot_item) in mappings.items():
-            current = dict(items[parsed_key])
-            current["name"] = snapshot_item["name"]
-            current["description"] = snapshot_item["description"]
-            aligned[snapshot_key] = current
-
-        return aligned
-
     def _prepare_items(
         self, raw_a: list[dict], raw_b: list[dict]
     ) -> tuple[dict[ItemKey, TodoItem], dict[ItemKey, TodoItem]]:
         """Parse provider data and resolve reads that are stale after our own writes."""
-        # Preserve snapshot identities when a title-only provider changes between
-        # split and unsplit parsing. Its raw title can still identify the prior
-        # logical name/details pair, even though its newly parsed ItemKey differs.
-        items_a = self._align_items_to_snapshot(self.a, self._parse(self.a, raw_a))
-        items_b = self._align_items_to_snapshot(self.b, self._parse(self.b, raw_b))
+        # The title-splitting mode is fixed for this config entry, so parsing
+        # remains consistent with the snapshot for the entry's entire lifetime.
+        items_a = self._parse(self.a, raw_a)
+        items_b = self._parse(self.b, raw_b)
         # Completed provider records are history, not active list content. Keep
         # them in the comparison only when the last common snapshot says the item
         # was open; that is the one case where completion is a real state change.
@@ -1088,10 +999,6 @@ class TodoSyncer:
             write_failed = item_write_failed or write_failed
 
         self._snapshot = new_snapshot
-        # Only retire the previous serialization mode after a complete successful
-        # sync. Failed writes must remain alignable on the next retry/restart.
-        if not write_failed:
-            self._alignment_title_split_mode = self.title_split_mode
         # Persist even if unload started during this run: list changes have already been
         # applied, so the stored baseline must match them before a reloaded instance starts.
         await self._save_store()
