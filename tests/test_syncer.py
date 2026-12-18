@@ -371,7 +371,7 @@ def test_split_title_supports_configured_modes(syncer, mode, title, expected):
         (TITLE_SPLIT_MODE_LEGACY, "Red Peppers 5"),
         (TITLE_SPLIT_MODE_NONE, "Red Peppers 5"),
         (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - 5"),
-        (TITLE_SPLIT_MODE_COLON, "Red Peppers: 5"),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers : 5"),
     ],
 )
 def test_title_formats_details_with_configured_mode(syncer, mode, expected):
@@ -616,7 +616,7 @@ async def test_title_modes_preserve_snapshot_identity_across_syncs_and_restart(
             TITLE_SPLIT_MODE_COLON,
             "AC:DC",
             "Back in Black",
-            "AC:DC: Back in Black",
+            "AC:DC : Back in Black",
         ),
     ],
 )
