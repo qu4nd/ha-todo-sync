@@ -63,7 +63,6 @@ class TodoSyncStorage:
         snapshot: dict[ItemKey, TodoItem],
         pending_writes: dict[str, dict],
         status: SyncStatus,
-        title_split_mode: str = "legacy",
     ) -> dict:
         """Return the existing JSON-compatible storage envelope."""
         stored_snapshot = {
@@ -78,7 +77,6 @@ class TodoSyncStorage:
             "snapshot": copy.deepcopy(stored_snapshot),
             "status": status.to_dict(),
             "pending_writes": copy.deepcopy(pending_writes),
-            "title_split_mode": title_split_mode,
         }
 
     async def async_save(self, data: dict) -> None:
