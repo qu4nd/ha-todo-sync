@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "To-do Sync",
-        "description": "Choose two to-do lists whose open items should be synchronized. Set the sync interval and optional cleanup and title handling below. You can change these settings later.",
+        "description": "Choose two to-do lists whose open items should be synchronized. Set the sync interval, optional duplicate cleanup, and title handling below. The title-handling mode is fixed after setup; to change it, remove this config entry and set it up again.",
         "data": {
           "list_a": "List A",
           "list_b": "List B",
@@ -14,7 +14,7 @@
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
           "remove_duplicates": "Enabled by default for new setups. Completes extra open copies of the same item, keeping one open copy per list. Each extra copy must have a unique provider UID; if the provider cannot identify it safely, synchronization stops and this option must be disabled for that list pair.",
-          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. This setting does not affect lists with native description support."
+          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. This mode is fixed after setup. To change it, remove and recreate this config entry. Lists with native description support are unaffected."
         }
       },
       "reconfigure": {
@@ -58,16 +58,14 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "Choose how titles are interpreted for lists without native description support. You can select the legacy first-word behavior, keep the full title intact, or split at a hyphen or colon. Lists with native description support are not affected.",
+        "description": "Change the sync interval and duplicate-cleanup behavior for this list pair. Title handling is fixed during setup; remove and recreate the config entry to choose another mode.",
         "data": {
           "interval": "Sync interval (minutes)",
-          "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "title_split_mode": "Title handling for lists without description support"
+          "remove_duplicates": "Automatically complete duplicate open items (recommended)"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
-          "remove_duplicates": "Completes extra open copies of the same item, keeping one open copy per list.",
-          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. This setting does not affect lists with native description support."
+          "remove_duplicates": "Completes extra open copies of the same item, keeping one open copy per list."
         }
       }
     }
