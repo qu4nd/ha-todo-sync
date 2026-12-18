@@ -443,6 +443,13 @@ class TodoSyncer:
     def _duplicate_cleanup_plan(self, entity_id: str, raw: list[dict]) -> list[str]:
         """Return the UIDs of extra open occurrences, grouped by logical identity."""
         supports = self._supports_description(entity_id)
+        # Snapshot-known names originating from a title-only list must stay whole
+        # on a details-capable list, even if they contain the configured separator.
+        known_whole_titles = {
+            snapshot_item["name"]
+            for snapshot_item in self._snapshot.values()
+            if snapshot_item["status"] == OPEN and not snapshot_item["description"]
+        }
         groups: dict[ItemKey, list[dict]] = {}
         uid_counts: dict[str, int] = {}
         for item in raw:
@@ -464,7 +471,7 @@ class TodoSyncer:
             name, details = summary.strip(), description.strip()
             # Only lists with native description support can interpret a title
             # as a name/details pair. A title-only list has one opaque string.
-            if supports is True and not details:
+            if supports is True and not details and name not in known_whole_titles:
                 name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
@@ -602,8 +609,8 @@ class TodoSyncer:
         )
 
     def _title(self, entity_id: str, name: str, desc: str) -> str:
-        # Title-only providers (notably Alexa) carry details in the title. Keep this
-        # translation at the provider boundary; the shared ItemKey remains name/details.
+        # Title-only lists carry one opaque string. Only serialize the shared
+        # name/details identity when crossing into a list without description support.
         if not desc or self._supports_description(entity_id) is not False:
             return name
         separator = {
