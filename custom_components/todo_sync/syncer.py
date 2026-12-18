@@ -538,15 +538,17 @@ class TodoSyncer:
             parts = title.split(maxsplit=1)
             return parts[0], parts[1] if len(parts) == 2 else ""
         separator = {
-            TITLE_SPLIT_MODE_HYPHEN: " - ",
-            TITLE_SPLIT_MODE_COLON: ": ",
+            TITLE_SPLIT_MODE_HYPHEN: "-",
+            TITLE_SPLIT_MODE_COLON: ":",
         }.get(self.title_split_mode)
         if separator is None:
             # Unknown values should fail safe by keeping the complete title intact.
             return title, ""
         name, found, description = title.partition(separator)
-        if not found or not name.strip():
+        if not found or not name.strip() or not description.strip():
             return title, ""
+        # Whitespace around the delimiter is optional; outgoing titles use a
+        # canonical, human-readable separator in _title().
         return name.strip(), description.strip()
 
     def _supports_feature(
