@@ -9,7 +9,7 @@
           "list_b": "Liste B",
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "title_split_mode": "Titelaufteilung für Listen ohne Beschreibungsunterstützung"
+          "title_split_mode": "Lege fest, wie Titel in Listen mit separaten Details interpretiert werden, wenn die native Beschreibung leer ist. Eine vorhandene Beschreibung hat immer Vorrang. Listen ohne Detailunterstützung behandeln den vollständigen Titel als Namen und teilen ihn nicht auf. Wenn Details an eine solche Liste übertragen werden, fügt To-do Sync beide Teile zu einem Titel zusammen; der gespeicherte Synchronisations-Snapshot kann die ursprüngliche Trennung bei unverändertem Titel wiederherstellen. Bindestrich und Doppelpunkt werden nur bei Leerzeichen auf beiden Seiten erkannt. Kompakte Schreibweisen wie 'AC:DC' bleiben unverändert. Der Modus ist nach der Einrichtung fest; für eine Änderung musst du den Integrationseintrag entfernen und neu einrichten."
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
