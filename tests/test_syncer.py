@@ -500,32 +500,77 @@ async def test_legacy_storage_boolean_is_migrated_to_title_split_mode(syncer):
 @pytest.mark.parametrize(
     ("old_mode", "new_mode"),
     [
-        (TITLE_SPLIT_MODE_LEGACY, TITLE_SPLIT_MODE_NONE),
-        (TITLE_SPLIT_MODE_NONE, TITLE_SPLIT_MODE_LEGACY),
+        (old, new)
+        for old in (
+            TITLE_SPLIT_MODE_LEGACY,
+            TITLE_SPLIT_MODE_NONE,
+            TITLE_SPLIT_MODE_HYPHEN,
+            TITLE_SPLIT_MODE_COLON,
+        )
+        for new in (
+            TITLE_SPLIT_MODE_LEGACY,
+            TITLE_SPLIT_MODE_NONE,
+            TITLE_SPLIT_MODE_HYPHEN,
+            TITLE_SPLIT_MODE_COLON,
+        )
+        if old != new
     ],
 )
-async def test_sync_keeps_description_provider_and_title_only_identity_aligned(
+async def test_sync_keeps_title_only_identity_aligned_across_mode_changes(
     syncer, old_mode, new_mode
 ):
-    assert old_mode != new_mode
     syncer.title_split_mode = new_mode
-    key = _identity("Milk", "3")
-    baseline = item("Milk", description="3")
+    syncer._alignment_title_split_mode = old_mode
+    key = _identity("Red Peppers", "5")
+    baseline = item("Red Peppers", description="5")
     syncer._snapshot = {key: dict(baseline)}
     syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    old_title = {
+        TITLE_SPLIT_MODE_LEGACY: "Red Peppers 5",
+        TITLE_SPLIT_MODE_NONE: "Red Peppers 5",
+        TITLE_SPLIT_MODE_HYPHEN: "Red Peppers - 5",
+        TITLE_SPLIT_MODE_COLON: "Red Peppers: 5",
+    }[old_mode]
     syncer._fetch = AsyncMock(side_effect=[
-        [{"summary": "Milk", "description": "3", "status": "needs_action"}],
-        [{"summary": "Milk 3", "status": "needs_action"}],
-        [{"summary": "Milk", "description": "3", "status": "needs_action"}],
-        [{"summary": "Milk 3", "status": "needs_action"}],
+        [{"summary": "Red Peppers", "description": "5", "status": "needs_action"}],
+        [{"summary": old_title, "status": "needs_action", "uid": "alexa-red-peppers"}],
     ])
     syncer._apply = AsyncMock()
 
     await syncer._sync("todo.a")
-    await syncer._sync("todo.b")
 
     syncer._apply.assert_not_awaited()
     assert syncer._snapshot == {key: baseline}
+    assert syncer._alignment_title_split_mode == new_mode
+    saved_data = syncer._store._store.async_save.await_args.args[0]
+    assert saved_data["title_split_mode"] == new_mode
+
+
+@pytest.mark.asyncio
+async def test_mode_change_keeps_old_alignment_mode_when_sync_write_fails(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_COLON
+    syncer._alignment_title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    key = _identity("Red Peppers", "5")
+    baseline = item("Red Peppers", description="5")
+    syncer._snapshot = {key: dict(baseline)}
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    syncer._fetch = AsyncMock(side_effect=[
+        [{"summary": "Red Peppers", "description": "5", "status": "needs_action"}],
+        [{"summary": "Red Peppers - 5", "status": "needs_action", "uid": "alexa-red-peppers"}],
+    ])
+    syncer._apply = AsyncMock(side_effect=RuntimeError("temporary write failure"))
+
+    # Force a real diff after alignment, to exercise the failed-write path.
+    syncer._fetch.side_effect = [
+        [{"summary": "Red Peppers", "description": "6", "status": "needs_action"}],
+        [{"summary": "Red Peppers - 5", "status": "needs_action", "uid": "alexa-red-peppers"}],
+    ]
+
+    await syncer._sync("todo.a")
+
+    assert syncer._alignment_title_split_mode == TITLE_SPLIT_MODE_HYPHEN
+    saved_data = syncer._store._store.async_save.await_args.args[0]
+    assert saved_data["title_split_mode"] == TITLE_SPLIT_MODE_HYPHEN
 
 
 def test_title_splitting_can_be_disabled_per_config_entry(hass, syncer):
