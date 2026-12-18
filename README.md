@@ -76,15 +76,15 @@ A list without separate-description support always contributes its complete titl
 The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
 
 
-The examples below show **Legacy** mode; Hyphen and Colon use their selected separators when creating and parsing title-only entries.
+The examples below illustrate the capability-based behavior. The configured parser is applied only to title input on a list that supports separate details and has no native description value.
 
-| Action | Bring! (`todo.list_a`) | ⇄ | Alexa (`todo.alexa_shopping_list`) | How it's handled |
+| Scenario | List with details | ⇄ | List without details | How it's handled |
 | :--- | :--- | :---: | :--- | :--- |
-| **Add on Bring!** | **Item:** `Milk`<br>**Desc:** `3` | ➡️ | **Title:** `Milk 3` | Appends description to the title on lists without description support. |
-| **Add on Alexa** | **Item:** `Cheese`<br>**Desc:** `200 g` | ⬅️ | **Title:** `Cheese 200 g` | Legacy mode splits after the first word: `Cheese` is the name and `200 g` the detail. |
-| **Text Details** | **Item:** `yellow`<br>**Desc:** `tomatoes` | 🔄 | **Title:** `yellow tomatoes` | The first word remains the identity even when the detail is ordinary text rather than a quantity. |
-| **Same Name, Different Details** | **Items:** `Pizza` + **Desc:** `Four Cheese` and `Four Seasons` | 🔄 | **Titles:** `Pizza Four Cheese` and `Pizza Four Seasons` | Both titles become the same name (`Pizza`) with different details, so neither entry overwrites the other. |
-| **Numbers & Product Names** | **Item:** `Formula`<br>**Desc:** `1` | 🔄 | **Title:** `Formula 1` | Numbers are treated like any other detail; no special quantity or product-name detection is attempted. |
+| **Send name + details** | **Name:** \`Milk\`<br>**Details:** \`3\` | ➡️ | **Title:** \`Milk 3\` | The two fields are serialized into one title. |
+| **Read a title-only item** | **Name:** \`Cheese 200 g\`<br>**Details:** *(empty)* | ⬅️ | **Title:** \`Cheese 200 g\` | The complete title remains one name; it is not guessed apart. |
+| **Parse a title on a details list** | **Title:** \`yellow tomatoes\`<br>**Details:** *(empty)* | — | — | In Legacy mode, the configured rule interprets this as name \`yellow\`, details \`tomatoes\`. |
+| **Same name, different details** | **Name:** \`Pizza\`<br>**Details:** \`Four Cheese\` / \`Four Seasons\` | ⇄ | **Titles:** \`Pizza Four Cheese\` / \`Pizza Four Seasons\` | The snapshot preserves both distinct name/details pairs across the title-only representation. |
+| **Title-only name containing a separator** | **Name:** \`Pizza - Four Cheese\`<br>**Details:** *(empty)* | ⇄ | **Title:** \`Pizza - Four Cheese\` | If the snapshot knows this complete name, it is not reinterpreted as details on the return trip. |
 
 ---
 
