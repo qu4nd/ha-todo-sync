@@ -69,7 +69,7 @@ Lists like **Bring!** store the item name and its details separately, whereas **
 - **Hyphen separator:** Split at the first ` - `. For example, `Red Peppers - 5` becomes name `Red Peppers` and description `5`.
 - **Colon separator:** Split at the first `: `. For example, `Red Peppers: 5` becomes name `Red Peppers` and description `5`.
 
-Only the first matching separator is used. If a selected separator is not present, the complete title remains the item name. This setting only affects providers without native description support; providers that support separate descriptions continue to use those fields directly. You can change the mode in the list pair’s Options.
+Only the first matching separator is used. If a selected separator is not present, the complete title remains the item name. **No split** controls how incoming titles are parsed; when sending an item with a native description to a title-only provider, the description is still appended to the title with a space so that information is not discarded. This setting only affects providers without native description support; providers that support separate descriptions continue to use those fields directly. You can change the mode in the list pair’s Options.
 
 | Action | Bring! (`todo.list_a`) | ⇄ | Alexa (`todo.alexa_shopping_list`) | How it's handled |
 | :--- | :--- | :---: | :--- | :--- |
