@@ -58,7 +58,7 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "For lists without description support, the first word becomes the item name and the rest becomes its description. Disable this option to keep the complete title intact.",
+        "description": "Choose how titles are interpreted for lists without native description support. You can select the legacy first-word behavior, keep the full title intact, or split at a hyphen or colon. Lists with native description support are not affected.",
         "data": {
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
