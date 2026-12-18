@@ -555,6 +555,53 @@ async def test_title_modes_preserve_snapshot_identity_across_syncs_and_restart(
     assert restarted._snapshot == {key: baseline}
 
 
+@pytest.mark.parametrize(
+    ("mode", "name", "description", "serialized_title"),
+    [
+        (
+            TITLE_SPLIT_MODE_HYPHEN,
+            "Low-fat milk",
+            "2L",
+            "Low-fat milk - 2L",
+        ),
+        (
+            TITLE_SPLIT_MODE_COLON,
+            "AC:DC",
+            "Back in Black",
+            "AC:DC: Back in Black",
+        ),
+    ],
+)
+def test_preferred_whitespace_separator_preserves_delimiters_in_item_name(
+    syncer, mode, name, description, serialized_title
+):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity(name, description)
+    syncer._snapshot = {key: item(name, description=description)}
+
+    items_a, items_b = syncer._prepare_items(
+        [
+            {
+                "summary": name,
+                "description": description,
+                "status": "needs_action",
+                "uid": "native-item",
+            }
+        ],
+        [
+            {
+                "summary": serialized_title,
+                "status": "needs_action",
+                "uid": "title-only-item",
+            }
+        ],
+    )
+
+    assert set(items_a) == {key}
+    assert set(items_b) == {key}
+
+
 def test_duplicate_cleanup_keeps_full_titles_when_splitting_is_disabled(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
     syncer._supports_description = lambda _entity_id: False
