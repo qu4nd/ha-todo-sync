@@ -1720,6 +1720,23 @@ def test_duplicate_cleanup_keeps_title_only_titles_as_single_names(syncer):
     assert syncer._duplicate_cleanup_plan("todo.a", raw) == ["two"]
 
 
+
+
+
+def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    syncer._snapshot = {
+        _identity("Pizza - Four Cheese", ""): item("Pizza - Four Cheese"),
+    }
+    raw = [
+        {"summary": "Pizza - Four Cheese", "description": "", "status": "needs_action", "uid": "whole-title"},
+        {"summary": "Pizza", "description": "Four Cheese", "status": "needs_action", "uid": "separate-details"},
+    ]
+
+    assert syncer._duplicate_cleanup_plan("todo.a", raw) == []
+
+
 @pytest.mark.asyncio
 async def test_duplicate_cleanup_without_duplicates_makes_no_extra_calls(syncer):
     raw = [{"summary": "Milch", "status": "needs_action", "uid": "one"}]
