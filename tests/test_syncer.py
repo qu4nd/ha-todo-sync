@@ -12,7 +12,6 @@ from custom_components.todo_sync.const import (
     CONF_LIST_A,
     CONF_LIST_B,
     CONF_SPLIT_TITLE,
-    CONF_TITLE_SPLIT_MODE,
     TITLE_SPLIT_MODE_COLON,
     TITLE_SPLIT_MODE_HYPHEN,
     TITLE_SPLIT_MODE_LEGACY,
