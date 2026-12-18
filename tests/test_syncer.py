@@ -466,10 +466,19 @@ def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
 
 
 @pytest.mark.asyncio
-async def test_none_mode_preserves_snapshot_identity_across_syncs_and_restart(
-    syncer, hass
+@pytest.mark.parametrize(
+    ("mode", "serialized_title"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Milk 3"),
+        (TITLE_SPLIT_MODE_NONE, "Milk 3"),
+        (TITLE_SPLIT_MODE_HYPHEN, "Milk - 3"),
+        (TITLE_SPLIT_MODE_COLON, "Milk: 3"),
+    ],
+)
+async def test_title_modes_preserve_snapshot_identity_across_syncs_and_restart(
+    syncer, hass, mode, serialized_title
 ):
-    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
+    syncer.title_split_mode = mode
     syncer._supports_description = lambda entity_id: entity_id == "todo.a"
     key = _identity("Milk", "3")
     baseline = item("Milk", description="3")
@@ -483,7 +492,11 @@ async def test_none_mode_preserves_snapshot_identity_across_syncs_and_restart(
         }
     ]
     raw_b = [
-        {"summary": "Milk 3", "status": "needs_action", "uid": "alexa-milk"}
+        {
+            "summary": serialized_title,
+            "status": "needs_action",
+            "uid": "alexa-milk",
+        }
     ]
     syncer._fetch = AsyncMock(side_effect=[raw_a, raw_b, raw_a, raw_b])
     syncer._apply = AsyncMock()
@@ -502,7 +515,7 @@ async def test_none_mode_preserves_snapshot_identity_across_syncs_and_restart(
     entry = MockConfigEntry(
         domain="todo_sync",
         data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
-        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE},
+        options={CONF_TITLE_SPLIT_MODE: mode},
     )
     restarted = TodoSyncer(hass, entry)
     restarted._store._store.async_load = AsyncMock(return_value=stored_data)
@@ -789,7 +802,7 @@ async def test_new_item_on_a_is_applied_to_b(syncer):
                 "expires": syncer._pending_writes[syncer._pending_key("todo.b", _identity("Milch", "3"))]["expires"],
             }
         },
-            })
+    })
 
 
 def test_last_list_change_event_wins_debounce_window(syncer):
