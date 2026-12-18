@@ -9,7 +9,7 @@
           "list_b": "List B",
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "title_split_mode": "Title handling for lists without description support"
+          "title_split_mode": "Choose how titles are parsed on lists that support separate descriptions when the native description is empty. A non-empty native description always takes precedence. Lists without description support always treat the complete title as one name and never split it. When details are sent to such a list, To-do Sync combines them into one title; the saved sync snapshot can restore the original pair when that exact title is read back. Hyphen and Colon split only when whitespace appears on both sides. Compact forms such as 'AC:DC' remain unchanged. This mode is fixed after setup; to change it, remove and recreate this config entry."
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
