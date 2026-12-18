@@ -130,6 +130,37 @@ async def test_options_flow_preserves_immutable_title_mode(
     }
 
 @pytest.mark.asyncio
+async def test_options_flow_migrates_legacy_title_setting(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="todo.list_a|todo.list_b",
+        data={CONF_LIST_A: "todo.list_a", CONF_LIST_B: "todo.list_b"},
+        options={
+            CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
+            CONF_REMOVE_DUPLICATES: False,
+            CONF_SPLIT_TITLE: False,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_INTERVAL: 30,
+            CONF_REMOVE_DUPLICATES: True,
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {
+        CONF_INTERVAL: 30,
+        CONF_REMOVE_DUPLICATES: True,
+        CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE,
+    }
+
+
+@pytest.mark.asyncio
 async def test_setup_rejects_the_same_list_twice(hass, enable_custom_integrations):
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
