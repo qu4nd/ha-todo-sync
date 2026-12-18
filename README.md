@@ -23,7 +23,7 @@
 ## ✨ Features
 
 * 🔄 **True Two-Way Sync:** Adding an item or removing/completing an open item on either list is mirrored on the other, using a persistent three-way state snapshot.
-* ⚖️ **Smart Quantity & Details Bridging:** Automatically translates between lists *with* item descriptions (e.g., **Bring!**) and lists *without* them (e.g., **Alexa**). Items with the same name but different details remain separate. Title handling for lists without description support can be configured per list pair during setup (Legacy, No split, Hyphen, or Colon). The selected mode is fixed for that config entry.
+* ⚖️ **Smart Quantity & Details Bridging:** Automatically translates between lists *with* and *without* separate item descriptions. Items with the same name but different details remain separate. Title parsing can be configured per list pair (Legacy, No split, Hyphen, or Colon) and is applied only to lists that advertise description support when their native description is empty. Lists without description support always treat the complete title as one name. The selected mode is fixed for that config entry.
 * ⚡ **Event-Driven + Periodic:** Reacts to Home Assistant list-change events (with a `3 s` debounce) and runs a configurable periodic fallback (`1–1440 min`, default `5 min`). End-to-end sync speed also depends on how quickly each provider updates its Home Assistant entity.
 * 🔘 **Ad-Hoc Sync Button:** Exposes a `Sync now` button entity per list pair for dashboards or custom automations.
 * 📊 **Synchronization Status:** Exposes a diagnostic sensor per list pair with the current sync state, last successful sync, last error timestamp, and number of changed items.
@@ -76,15 +76,29 @@ A list without separate-description support always contributes its complete titl
 The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
 
 
-The examples below illustrate the capability-based behavior. The configured parser is applied only to title input on a list that supports separate details and has no native description value.
+The examples below illustrate all four combinations of list capabilities. Parsing is applied only when the source list explicitly supports separate descriptions and its native description is empty. A list without description support contributes its complete title as one name.
 
-| Scenario | List with details | ⇄ | List without details | How it's handled |
-| :--- | :--- | :---: | :--- | :--- |
-| **Send name + details** | **Name:** `Milk`<br>**Details:** `3` | ➡️ | **Title:** `Milk 3` | The two fields are serialized into one title. |
-| **Read a title-only item** | **Name:** `Cheese 200 g`<br>**Details:** *(empty)* | ⬅️ | **Title:** `Cheese 200 g` | The complete title remains one name; it is not guessed apart. |
-| **Parse a title on a details list** | **Title:** `yellow tomatoes`<br>**Details:** *(empty)* | — | — | In Legacy mode, the configured rule interprets this as name `yellow`, details `tomatoes`. |
-| **Same name, different details** | **Name:** `Pizza`<br>**Details:** `Four Cheese` / `Four Seasons` | ⇄ | **Titles:** `Pizza Four Cheese` / `Pizza Four Seasons` | The snapshot preserves both distinct name/details pairs across the title-only representation. |
-| **Title-only name containing a separator** | **Name:** `Pizza - Four Cheese`<br>**Details:** *(empty)* | ⇄ | **Title:** `Pizza - Four Cheese` | If the snapshot knows this complete name, it is not reinterpreted as details on the return trip. |
+| Source list | Destination list | Input | Result |
+| :--- | :--- | :--- | :--- |
+| With details | With details | Name `Eggs`, details `6` | Name `Eggs`, details `6` |
+| With details | Without details | Name `Eggs`, details `6` | One title: `Eggs - 6` (Hyphen mode) |
+| Without details | With details | Title `Eggs - 6` | Name `Eggs - 6`, no details; the title is not guessed apart |
+| Without details | Without details | Title `Eggs - 6` | Title remains `Eggs - 6` |
+
+For a list with description support, the selected mode controls title-only input when the native description is empty:
+
+| Mode | Input title | Parsed name | Parsed details |
+| :--- | :--- | :--- | :--- |
+| Legacy | `Eggs 6` | `Eggs` | `6` |
+| No split | `Eggs 6` | `Eggs 6` | *(empty)* |
+| Hyphen | `Eggs - 6` | `Eggs` | `6` |
+| Colon | `Eggs : 6` | `Eggs` | `6` |
+
+A native, non-empty description always takes precedence over parsing. For example, title `Eggs - 6` with native description `Organic` remains name `Eggs - 6`, details `Organic`. Hyphen and Colon require whitespace on both sides of the delimiter; `low-fat milk`, `AC:DC`, `Eggs-6`, and `Eggs -6` are not split. Both parsed parts must be non-empty.
+
+When a name/details pair is sent to a list without description support, the pair is serialized into one title. The saved synchronization snapshot restores the original pair when that exact title is read back. This also protects a title-only item such as `Pizza - Four Cheese`: if the snapshot knows it as a complete name with no details, it is not reinterpreted as a name/details pair on the return trip. Items with the same name and different details, such as `Pizza` / `Four Cheese` and `Pizza` / `Four Seasons`, remain distinct.
+
+If Home Assistant does not explicitly advertise description support for a list, To-do Sync does not parse titles from that list. The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
 
 ---
 
@@ -141,7 +155,7 @@ Copy the `custom_components/todo_sync` folder into your Home Assistant `<config>
 
 1. If the setup flow did not open automatically after a Marketplace install, go to **Settings** → **Devices & services** → **Add integration** → search for **To-do Sync**. After a HACS installation, this step is required.
 2. Select **List A** and **List B** (must be two different `todo` entities), then configure the synchronization options in the same setup dialog.
-3. The sync interval defaults to `5 minutes` (range `1–1440 min`). Title handling defaults to **First word (Legacy)**; you can also choose **No split**, **Hyphen separator**, or **Colon separator**. Title handling applies only to providers without native description support. Duplicate cleanup is enabled by default for new setups. Before each synchronization, To-do Sync checks the currently open items on both lists and marks additional open occurrences of the same logical item as completed, keeping one open occurrence per list. Matching uses the normalized item name and description (case-insensitive; surrounding whitespace is ignored). Each extra occurrence must have a unique provider UID so it can be addressed safely. If a provider does not expose a unique UID or the cleanup cannot be verified, that sync run is stopped before normal synchronization continues; disable the option for that list pair if the provider cannot safely address duplicates. Existing configurations keep their previously stored setting and are not switched on by this change. Previously completed provider history is not fetched or modified.
+3. The sync interval defaults to `5 minutes` (range `1–1440 min`). Title parsing defaults to **First word (Legacy)**; you can also choose **No split**, **Hyphen separator**, or **Colon separator**. Parsing is applied only to lists that explicitly advertise separate-description support and whose native description is empty. Lists without description support always keep the complete title as one name. Duplicate cleanup is enabled by default for new setups. Before each synchronization, To-do Sync checks the currently open items on both lists and marks additional open occurrences of the same logical item as completed, keeping one open occurrence per list. Matching uses the normalized item name and description (case-insensitive; surrounding whitespace is ignored). Each extra occurrence must have a unique provider UID so it can be addressed safely. If a provider does not expose a unique UID or the cleanup cannot be verified, that sync run is stopped before normal synchronization continues; disable the option for that list pair if the provider cannot safely address duplicates. Existing configurations keep their previously stored setting and are not switched on by this change. Previously completed provider history is not fetched or modified.
 4. You can change the sync interval and duplicate-cleanup setting later by clicking **Configure** on the integration entry. The title-handling mode is fixed for the lifetime of the config entry; to choose another mode, remove the entry and set it up again.
 
 <p align="center">
@@ -216,7 +230,7 @@ Snapshots are written only when their persisted data changes. Transient `syncing
 * **Open-List State:** Only open items returned by Home Assistant's `todo.get_items` service are part of the synchronization model. The last common snapshot lets the integration distinguish a newly added item from an item removed on one side. Completing and deleting an item have the same effect here: the item is no longer open and is removed from the other active list as well. Completed-item history is not synchronized.
 * **Renaming Items:** Changing an item's name or description is processed as a deletion of the old name/details pair + creation of the new pair.
 * **Duplicate Entries:** Entries with the same normalized name and description (case-insensitive; surrounding whitespace is ignored) are treated as one logical item. Duplicate cleanup is enabled by default for new setups and marks additional open occurrences as completed. It requires a unique provider UID for each extra occurrence; if that is unavailable, the run stops safely and the option can be disabled. The Home Assistant sync model does not preserve duplicate multiplicity.
-* **Ambiguous Text on Alexa:** The **First word (Legacy)** mode (the default) splits titles from providers without description support at the first space: the first word becomes the item name and everything after it becomes the description. Other modes are **No split**, **Hyphen separator**, and **Colon separator**. Both accept optional surrounding whitespace and prefer the first delimiter adjacent to whitespace, preserving names such as `low-fat milk`. If none is found, the first delimiter is used; compact titles with the same delimiter inside the name are ambiguous. If the selected delimiter is absent or either side is empty, the complete title remains the name. The integration does not infer product names or quantities. Providers with native description support are unaffected.
+* **Title parsing and list capabilities:** The configured mode is applied only to a list that explicitly advertises separate-description support and has an empty native description. **First word (Legacy)** splits at the first whitespace: the first word becomes the name and the remainder becomes details. **No split** keeps the complete title as the name. **Hyphen** and **Colon** split at the first matching delimiter only when whitespace appears on both sides (for example, `Eggs - 6` or `Eggs : 6`). Compact or partially spaced forms such as `low-fat milk`, `AC:DC`, `Eggs-6`, and `Eggs -6` remain intact. Both sides must be non-empty. A list without description support always treats its complete title as one name, regardless of mode; it never infers details from title text. If Home Assistant does not explicitly advertise description support, parsing is not applied. A native non-empty description always takes precedence. The integration does not infer product names or quantities.
 * **Parentheses:** Parentheses in item names are not treated specially.
 
 ---
