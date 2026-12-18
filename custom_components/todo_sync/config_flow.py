@@ -15,11 +15,27 @@ from .const import (
     CONF_REMOVE_DUPLICATES,
     CONF_RESET_SYNC_STATE,
     CONF_SPLIT_TITLE,
+    CONF_TITLE_SPLIT_MODE,
     DOMAIN,
     SCAN_INTERVAL_MINUTES,
+    TITLE_SPLIT_MODE_LEGACY,
+    TITLE_SPLIT_MODE_NONE,
+    TITLE_SPLIT_MODE_HYPHEN,
+    TITLE_SPLIT_MODE_COLON,
 )
 
 _SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
+
+
+def _title_split_mode(options: dict) -> str:
+    """Return the configured mode, migrating the previous boolean option."""
+    if CONF_TITLE_SPLIT_MODE in options:
+        return options[CONF_TITLE_SPLIT_MODE]
+    return (
+        TITLE_SPLIT_MODE_LEGACY
+        if options.get(CONF_SPLIT_TITLE, True)
+        else TITLE_SPLIT_MODE_NONE
+    )
 
 def _pair_is_configured(
     hass, list_a: str, list_b: str, *, exclude_entry_id: str | None = None
@@ -64,7 +80,7 @@ class TodoSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     options={
                         CONF_INTERVAL: user_input[CONF_INTERVAL],
                         CONF_REMOVE_DUPLICATES: user_input[CONF_REMOVE_DUPLICATES],
-                        CONF_SPLIT_TITLE: user_input[CONF_SPLIT_TITLE],
+                        CONF_TITLE_SPLIT_MODE: user_input[CONF_TITLE_SPLIT_MODE],
                     },
                 )
         return self.async_show_form(
@@ -88,8 +104,18 @@ class TodoSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_REMOVE_DUPLICATES, default=True
                     ): selector.BooleanSelector(),
                     vol.Required(
-                        CONF_SPLIT_TITLE, default=True
-                    ): selector.BooleanSelector(),
+                        CONF_TITLE_SPLIT_MODE, default=TITLE_SPLIT_MODE_LEGACY
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                TITLE_SPLIT_MODE_LEGACY,
+                                TITLE_SPLIT_MODE_NONE,
+                                TITLE_SPLIT_MODE_HYPHEN,
+                                TITLE_SPLIT_MODE_COLON,
+                            ],
+                            translation_key=CONF_TITLE_SPLIT_MODE,
+                        )
+                    ),
                 }
             ),
             errors=errors,
@@ -152,7 +178,7 @@ class TodoSyncOptionsFlow(config_entries.OptionsFlowWithReload):
             return self.async_create_entry(data=user_input)
         current = self.config_entry.options.get(CONF_INTERVAL, SCAN_INTERVAL_MINUTES)
         remove_duplicates = self.config_entry.options.get(CONF_REMOVE_DUPLICATES, False)
-        split_title = self.config_entry.options.get(CONF_SPLIT_TITLE, True)
+        title_split_mode = _title_split_mode(self.config_entry.options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -170,8 +196,18 @@ class TodoSyncOptionsFlow(config_entries.OptionsFlowWithReload):
                         CONF_REMOVE_DUPLICATES, default=remove_duplicates
                     ): selector.BooleanSelector(),
                     vol.Required(
-                        CONF_SPLIT_TITLE, default=split_title
-                    ): selector.BooleanSelector(),
+                        CONF_TITLE_SPLIT_MODE, default=title_split_mode
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                TITLE_SPLIT_MODE_LEGACY,
+                                TITLE_SPLIT_MODE_NONE,
+                                TITLE_SPLIT_MODE_HYPHEN,
+                                TITLE_SPLIT_MODE_COLON,
+                            ],
+                            translation_key=CONF_TITLE_SPLIT_MODE,
+                        )
+                    ),
                 }
             ),
         )
