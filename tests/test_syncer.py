@@ -547,6 +547,28 @@ async def test_sync_keeps_title_only_identity_aligned_across_mode_changes(
     assert saved_data["title_split_mode"] == new_mode
 
 
+def test_alignment_accepts_old_and_new_titles_during_partial_transition(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_COLON
+    syncer._alignment_title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: False
+    old_key = _identity("Red Peppers", "5")
+    new_key = _identity("Green Peppers", "2")
+    syncer._snapshot = {
+        old_key: item("Red Peppers", description="5"),
+        new_key: item("Green Peppers", description="2"),
+    }
+    raw = [
+        {"summary": "Red Peppers - 5", "status": "needs_action", "uid": "old-format"},
+        {"summary": "Green Peppers: 2", "status": "needs_action", "uid": "new-format"},
+    ]
+
+    aligned = syncer._align_items_to_snapshot("todo.b", syncer._parse("todo.b", raw))
+
+    assert set(aligned) == {old_key, new_key}
+    assert aligned[old_key]["description"] == "5"
+    assert aligned[new_key]["description"] == "2"
+
+
 @pytest.mark.asyncio
 async def test_mode_change_keeps_old_alignment_mode_when_sync_write_fails(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_COLON
