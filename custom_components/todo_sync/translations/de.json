@@ -14,7 +14,7 @@
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
           "remove_duplicates": "Bei neuen Einrichtungen standardmäßig aktiviert. Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten. Jede zusätzliche Kopie benötigt eine eindeutige Provider-UID. Kann der Provider sie nicht eindeutig identifizieren, wird die Synchronisierung aus Sicherheitsgründen angehalten; deaktiviere die Option für dieses Listenpaar.",
-          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Der Modus ist nach der Einrichtung fest. Für eine Änderung musst du diesen Integrationseintrag entfernen und neu einrichten. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
+          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Bei Bindestrich und Doppelpunkt wird jeweils am ersten passenden Zeichen getrennt; Leerzeichen davor und danach sind optional. Beide Teile müssen Text enthalten. Beim Schreiben wird ein einheitliches Format mit Leerzeichen verwendet. Der Modus ist nach der Einrichtung fest. Für eine Änderung musst du diesen Integrationseintrag entfernen und neu einrichten. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
         }
       },
       "reconfigure": {
@@ -75,7 +75,7 @@
       "options": {
         "legacy": "Erstes Wort (Legacy)",
         "none": "Keine Aufteilung",
-        "hyphen": "Bei ' - ' aufteilen",
+        "hyphen": "Beim ersten Bindestrich (-) aufteilen",
         "colon": "Bei ': ' aufteilen"
       }
     }
