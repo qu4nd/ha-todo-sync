@@ -466,7 +466,8 @@ async def test_changing_title_split_mode_preserves_snapshot_and_clears_pending_w
     assert syncer._snapshot == stored_snapshot
     assert syncer._pending_writes == {}
     saved_data = syncer._store._store.async_save.await_args.args[0]
-    assert saved_data["title_split_mode"] == new_mode
+    assert saved_data["title_split_mode"] == stored_mode
+    assert syncer._alignment_title_split_mode == stored_mode
     assert saved_data["snapshot"] == {'["milk","3"]': stored_snapshot[_identity("Milk", "3")]}
     assert saved_data["pending_writes"] == {}
 
