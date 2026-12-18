@@ -116,6 +116,8 @@ class TodoSyncer:
         self._snapshot: dict[ItemKey, TodoItem] = {}
         # Expected destination values protect against providers that expose writes late.
         self._pending_writes: dict[str, dict] = {}
+        # Keep the persisted mode until one successful sync has aligned old titles.
+        self._alignment_title_split_mode = self.title_split_mode
         self._unsubs: list[CALLBACK_TYPE] = []
         self._debounce: CALLBACK_TYPE | None = None
         # Remember the latest list that caused a run; it breaks simultaneous-change ties.
@@ -151,6 +153,7 @@ class TodoSyncer:
                 if (data or {}).get("split_title", True)
                 else TITLE_SPLIT_MODE_NONE
             )
+        self._alignment_title_split_mode = stored_mode
         if stored_mode != self.title_split_mode:
             self._pending_writes = {}
         now = time.time()
@@ -204,7 +207,7 @@ class TodoSyncer:
             self._snapshot,
             self._pending_writes,
             self._persisted_status,
-            title_split_mode=self.title_split_mode,
+            title_split_mode=self._alignment_title_split_mode,
         )
 
     async def _save_store(self) -> None:
@@ -580,7 +583,9 @@ class TodoSyncer:
             entity_id, TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         )
 
-    def _title(self, entity_id: str, name: str, desc: str) -> str:
+    def _title(
+        self, entity_id: str, name: str, desc: str, *, mode: str | None = None
+    ) -> str:
         # Title-only providers (notably Alexa) carry details in the title. Keep this
         # translation at the provider boundary; the shared ItemKey remains name/details.
         if not desc or self._supports_description(entity_id) is not False:
@@ -590,7 +595,7 @@ class TodoSyncer:
             TITLE_SPLIT_MODE_NONE: " ",
             TITLE_SPLIT_MODE_HYPHEN: " - ",
             TITLE_SPLIT_MODE_COLON: ": ",
-        }.get(self.title_split_mode)
+        }.get(self.title_split_mode if mode is None else mode)
         if separator is None:
             return name
         return f"{name}{separator}{desc}"
@@ -854,6 +859,7 @@ class TodoSyncer:
                     entity_id,
                     snapshot_item["name"],
                     snapshot_item["description"],
+                    mode=self._alignment_title_split_mode,
                 )
                 matches = [
                     key for key, item in items.items()
@@ -1072,6 +1078,10 @@ class TodoSyncer:
             write_failed = item_write_failed or write_failed
 
         self._snapshot = new_snapshot
+        # Only retire the previous serialization mode after a complete successful
+        # sync. Failed writes must remain alignable on the next retry/restart.
+        if not write_failed:
+            self._alignment_title_split_mode = self.title_split_mode
         # Persist even if unload started during this run: list changes have already been
         # applied, so the stored baseline must match them before a reloaded instance starts.
         await self._save_store()
