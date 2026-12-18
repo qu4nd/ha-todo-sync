@@ -140,6 +140,19 @@ class TodoSyncer:
         self._storage_loaded = True
         self._snapshot = self._store.migrate_snapshot((data or {}).get("snapshot", {}))
         self._pending_writes = (data or {}).get("pending_writes", {})
+        # Older versions allowed changing the boolean title-splitting option.
+        # Their stored marker lets us invalidate expectations created under a
+        # different parsing mode once, without reintroducing mutable modes.
+        stored_split_title = (data or {}).get("split_title")
+        current_legacy_mode = {
+            TITLE_SPLIT_MODE_LEGACY: True,
+            TITLE_SPLIT_MODE_NONE: False,
+        }.get(self.title_split_mode)
+        if isinstance(stored_split_title, bool) and (
+            current_legacy_mode is None
+            or stored_split_title != current_legacy_mode
+        ):
+            self._pending_writes = {}
         now = time.time()
         self._pending_writes = {
             key: value for key, value in self._pending_writes.items()
