@@ -544,8 +544,24 @@ class TodoSyncer:
         if separator is None:
             # Unknown values should fail safe by keeping the complete title intact.
             return title, ""
-        name, found, description = title.partition(separator)
-        if not found or not name.strip() or not description.strip():
+        positions = [index for index, char in enumerate(title) if char == separator]
+        if not positions:
+            return title, ""
+
+        # Prefer a delimiter adjacent to whitespace. This preserves common
+        # names such as "low-fat milk" when the serialized separator is " - ".
+        # Compact titles such as "Eggs-6" still fall back to the first delimiter.
+        split_at = next(
+            (
+                index
+                for index in positions
+                if (index > 0 and title[index - 1].isspace())
+                or (index + 1 < len(title) and title[index + 1].isspace())
+            ),
+            positions[0],
+        )
+        name, description = title[:split_at], title[split_at + 1 :]
+        if not name.strip() or not description.strip():
             return title, ""
         # Whitespace around the delimiter is optional; outgoing titles use a
         # canonical, human-readable separator in _title().
