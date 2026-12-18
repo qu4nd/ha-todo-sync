@@ -107,7 +107,7 @@ async def test_options_flow_preserves_immutable_title_mode(hass, enable_custom_i
 
     options_result = await hass.config_entries.options.async_init(entry.entry_id)
     assert options_result["type"] is FlowResultType.FORM
-    assert CONF_TITLE_SPLIT_MODE not in options_result["data_schema"].schema
+    assert all(getattr(key, "schema", key) != CONF_TITLE_SPLIT_MODE for key in options_result["data_schema"].schema)
 
     options_result = await hass.config_entries.options.async_configure(
         options_result["flow_id"],
