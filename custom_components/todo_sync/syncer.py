@@ -884,8 +884,11 @@ class TodoSyncer:
                     # otherwise interpret its punctuation as a details separator.
                     or (
                         not snapshot_item["description"]
-                        and not item["description"]
                         and item["title"] == snapshot_item["name"]
+                        and (
+                            not item["description"]
+                            or item["name"] != item["title"]
+                        )
                     )
                 ]
             else:
