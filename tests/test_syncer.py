@@ -477,6 +477,49 @@ def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
 
 
 @pytest.mark.asyncio
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "stored_split_title", "keep_pending"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, True, True),
+        (TITLE_SPLIT_MODE_NONE, False, True),
+        (TITLE_SPLIT_MODE_LEGACY, False, False),
+        (TITLE_SPLIT_MODE_NONE, True, False),
+        (TITLE_SPLIT_MODE_HYPHEN, True, False),
+        (TITLE_SPLIT_MODE_COLON, False, False),
+    ],
+)
+async def test_start_migrates_pending_writes_from_legacy_title_mode(
+    syncer, mode, stored_split_title, keep_pending
+):
+    syncer.title_split_mode = mode
+    stored_data = {
+        "snapshot": {},
+        "status": {},
+        "pending_writes": {"legacy-key": {"expires": 9999999999}},
+        "split_title": stored_split_title,
+    }
+    syncer._store._store.async_load = AsyncMock(return_value=stored_data)
+    syncer._store._store.async_save = AsyncMock()
+    syncer._schedule = Mock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await syncer.async_start()
+
+    assert bool(syncer._pending_writes) is keep_pending
+    saved_data = syncer._store._store.async_save.await_args.args[0]
+    assert "split_title" not in saved_data
+
+
 @pytest.mark.parametrize(
     ("mode", "serialized_title"),
     [
