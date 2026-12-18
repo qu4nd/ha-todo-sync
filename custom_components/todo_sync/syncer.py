@@ -31,10 +31,10 @@ from .const import (
     OPEN,
     PENDING_WRITE_SECONDS,
     SCAN_INTERVAL_MINUTES,
+    TITLE_SPLIT_MODE_COLON,
+    TITLE_SPLIT_MODE_HYPHEN,
     TITLE_SPLIT_MODE_LEGACY,
     TITLE_SPLIT_MODE_NONE,
-    TITLE_SPLIT_MODE_HYPHEN,
-    TITLE_SPLIT_MODE_COLON,
 )
 from .models import ItemKey, TodoItem
 from .policy import (
