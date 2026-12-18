@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "To-do Sync",
-        "description": "Wähle zwei To-do-Listen aus, deren offene Einträge synchronisiert werden sollen. Lege unten das Sync-Intervall sowie die optionale Bereinigung und Titelaufteilung fest. Du kannst diese Einstellungen später ändern.",
+        "description": "Wähle zwei To-do-Listen aus, deren offene Einträge synchronisiert werden sollen. Lege unten das Sync-Intervall, die optionale Bereinigung und die Titelaufteilung fest. Die Titelaufteilung ist nach der Einrichtung fest; für einen anderen Modus musst du diesen Integrationseintrag entfernen und neu einrichten.",
         "data": {
           "list_a": "Liste A",
           "list_b": "Liste B",
@@ -14,7 +14,7 @@
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
           "remove_duplicates": "Bei neuen Einrichtungen standardmäßig aktiviert. Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten. Jede zusätzliche Kopie benötigt eine eindeutige Provider-UID. Kann der Provider sie nicht eindeutig identifizieren, wird die Synchronisierung aus Sicherheitsgründen angehalten; deaktiviere die Option für dieses Listenpaar.",
-          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
+          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Der Modus ist nach der Einrichtung fest. Für eine Änderung musst du diesen Integrationseintrag entfernen und neu einrichten. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
         }
       },
       "reconfigure": {
@@ -58,16 +58,14 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "Lege fest, wie Titel bei Listen ohne native Beschreibungsunterstützung interpretiert werden. Du kannst das bisherige Verhalten (erstes Wort), keine Aufteilung oder die Trennung am Bindestrich beziehungsweise Doppelpunkt wählen. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen.",
+        "description": "Hier kannst du das Sync-Intervall und das Verhalten bei doppelten Einträgen ändern. Die Titelaufteilung wird bei der Einrichtung festgelegt. Für einen anderen Modus musst du den Integrationseintrag entfernen und neu einrichten.",
         "data": {
           "interval": "Sync-Intervall (Minuten)",
-          "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "title_split_mode": "Titelaufteilung für Listen ohne Beschreibungsunterstützung"
+          "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
-          "remove_duplicates": "Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten.",
-          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
+          "remove_duplicates": "Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten."
         }
       }
     }
