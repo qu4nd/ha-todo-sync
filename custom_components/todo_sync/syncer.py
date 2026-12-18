@@ -587,6 +587,7 @@ class TodoSyncer:
             return name
         separator = {
             TITLE_SPLIT_MODE_LEGACY: " ",
+            TITLE_SPLIT_MODE_NONE: " ",
             TITLE_SPLIT_MODE_HYPHEN: " - ",
             TITLE_SPLIT_MODE_COLON: ": ",
         }.get(self.title_split_mode)
