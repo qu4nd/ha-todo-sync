@@ -338,10 +338,16 @@ def test_split_title_extracts_numeric_quantities(syncer, title, expected):
         (TITLE_SPLIT_MODE_LEGACY, "Red Peppers 5", ("Red", "Peppers 5")),
         (TITLE_SPLIT_MODE_NONE, "Red Peppers 5", ("Red Peppers 5", "")),
         (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - 5 - organic", ("Red Peppers", "5 - organic")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers-5", ("Red Peppers", "5")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers -5", ("Red Peppers", "5")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers- 5", ("Red Peppers", "5")),
         (TITLE_SPLIT_MODE_COLON, "Red Peppers: 5: organic", ("Red Peppers", "5: organic")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers:5", ("Red Peppers", "5")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers : 5", ("Red Peppers", "5")),
         (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers", ("Red Peppers", "")),
         (TITLE_SPLIT_MODE_COLON, "Red Peppers", ("Red Peppers", "")),
         (TITLE_SPLIT_MODE_HYPHEN, " - 5", ("- 5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - ", ("Red Peppers -", "")),
     ],
 )
 def test_split_title_supports_configured_modes(syncer, mode, title, expected):
