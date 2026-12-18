@@ -855,15 +855,25 @@ class TodoSyncer:
                     and item["description"] == snapshot_item["description"]
                 ]
             else:
-                expected_title = self._title(
-                    entity_id,
-                    snapshot_item["name"],
-                    snapshot_item["description"],
-                    mode=self._alignment_title_split_mode,
-                )
+                # A partially successful sync can already have rewritten some
+                # titles with the new separator while other items still use the
+                # previous one. Accept either representation until the snapshot
+                # has been fully reconciled.
+                expected_titles = {
+                    self._title(
+                        entity_id,
+                        snapshot_item["name"],
+                        snapshot_item["description"],
+                        mode=mode,
+                    )
+                    for mode in {
+                        self._alignment_title_split_mode,
+                        self.title_split_mode,
+                    }
+                }
                 matches = [
                     key for key, item in items.items()
-                    if item["title"] == expected_title
+                    if item["title"] in expected_titles
                 ]
 
             if len(matches) == 1:
