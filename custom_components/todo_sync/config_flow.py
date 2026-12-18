@@ -22,6 +22,7 @@ from .const import (
     TITLE_SPLIT_MODE_HYPHEN,
     TITLE_SPLIT_MODE_LEGACY,
     TITLE_SPLIT_MODE_NONE,
+    TITLE_SPLIT_MODES,
 )
 
 _SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
@@ -37,6 +38,7 @@ def _title_split_mode(options: dict) -> str:
         else TITLE_SPLIT_MODE_NONE
     )
 
+
 def _pair_is_configured(
     hass, list_a: str, list_b: str, *, exclude_entry_id: str | None = None
 ) -> bool:
@@ -49,6 +51,7 @@ def _pair_is_configured(
         ) == selected
         for entry in hass.config_entries.async_entries(DOMAIN)
     )
+
 
 class TodoSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Select the two lists to keep in sync."""
@@ -107,12 +110,7 @@ class TodoSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_TITLE_SPLIT_MODE, default=TITLE_SPLIT_MODE_LEGACY
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
-                            options=[
-                                TITLE_SPLIT_MODE_LEGACY,
-                                TITLE_SPLIT_MODE_NONE,
-                                TITLE_SPLIT_MODE_HYPHEN,
-                                TITLE_SPLIT_MODE_COLON,
-                            ],
+                            options=list(TITLE_SPLIT_MODES),
                             translation_key=CONF_TITLE_SPLIT_MODE,
                         )
                     ),
@@ -199,12 +197,7 @@ class TodoSyncOptionsFlow(config_entries.OptionsFlowWithReload):
                         CONF_TITLE_SPLIT_MODE, default=title_split_mode
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
-                            options=[
-                                TITLE_SPLIT_MODE_LEGACY,
-                                TITLE_SPLIT_MODE_NONE,
-                                TITLE_SPLIT_MODE_HYPHEN,
-                                TITLE_SPLIT_MODE_COLON,
-                            ],
+                            options=list(TITLE_SPLIT_MODES),
                             translation_key=CONF_TITLE_SPLIT_MODE,
                         )
                     ),
