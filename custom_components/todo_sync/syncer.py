@@ -559,12 +559,22 @@ class TodoSyncer:
             return title, ""
         # A delimiter is structural only when whitespace appears on both sides.
         # This avoids splitting ordinary names such as "low-fat milk" or "AC:DC".
-        marker = f" {separator} "
-        split_at = title.find(marker)
-        if split_at < 0:
+        split_at = next(
+            (
+                index
+                for index, char in enumerate(title)
+                if char == separator
+                and index > 0
+                and index + 1 < len(title)
+                and title[index - 1].isspace()
+                and title[index + 1].isspace()
+            ),
+            None,
+        )
+        if split_at is None:
             return title, ""
         name = title[:split_at].strip()
-        description = title[split_at + len(marker):].strip()
+        description = title[split_at + 1:].strip()
         if not name or not description:
             return title, ""
         return name, description
