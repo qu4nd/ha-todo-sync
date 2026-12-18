@@ -9,12 +9,12 @@
           "list_b": "List B",
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "split_title": "Automatically split titles into name and description"
+          "title_split_mode": "Title handling for lists without description support"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
           "remove_duplicates": "Enabled by default for new setups. Completes extra open copies of the same item, keeping one open copy per list. Each extra copy must have a unique provider UID; if the provider cannot identify it safely, synchronization stops and this option must be disabled for that list pair.",
-          "split_title": "For lists without description support, use the first word as the item name and the rest as its description. Turn this off to keep the full title as the item name."
+          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. This setting does not affect lists with native description support."
         }
       },
       "reconfigure": {
@@ -62,13 +62,23 @@
         "data": {
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "split_title": "Automatically split titles into name and description"
+          "title_split_mode": "Title handling for lists without description support"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
           "remove_duplicates": "Completes extra open copies of the same item, keeping one open copy per list.",
-          "split_title": "For lists without description support, use the first word as the item name and the rest as its description. Turn this off to keep the full title as the item name."
+          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. This setting does not affect lists with native description support."
         }
+      }
+    }
+  },
+  "selector": {
+    "title_split_mode": {
+      "options": {
+        "legacy": "First word (Legacy)",
+        "none": "No split",
+        "hyphen": "Split at ' - '",
+        "colon": "Split at ': '"
       }
     }
   }
