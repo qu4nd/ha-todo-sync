@@ -6,6 +6,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.todo_sync.config_flow import _title_split_mode
 from custom_components.todo_sync.const import (
     CONF_INTERVAL,
     CONF_LIST_A,
@@ -20,6 +21,17 @@ from custom_components.todo_sync.const import (
     DOMAIN,
     SCAN_INTERVAL_MINUTES,
 )
+
+@pytest.mark.parametrize(
+    ("legacy_value", "expected_mode"),
+    [
+        (True, TITLE_SPLIT_MODE_LEGACY),
+        (False, TITLE_SPLIT_MODE_NONE),
+    ],
+)
+def test_legacy_boolean_title_setting_maps_to_new_mode(legacy_value, expected_mode):
+    assert _title_split_mode({CONF_SPLIT_TITLE: legacy_value}) == expected_mode
+
 
 @pytest.mark.asyncio
 async def test_setup_stores_lists_as_data_and_settings_as_options(
