@@ -88,7 +88,7 @@ async def test_setup_defaults_are_preserved(hass, enable_custom_integrations):
     assert entry.options[CONF_TITLE_SPLIT_MODE] == TITLE_SPLIT_MODE_LEGACY
 
 @pytest.mark.asyncio
-async def test_options_flow_can_change_setup_settings(hass, enable_custom_integrations):
+async def test_options_flow_preserves_immutable_title_mode(hass, enable_custom_integrations):
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_USER},
@@ -100,20 +100,20 @@ async def test_options_flow_can_change_setup_settings(hass, enable_custom_integr
             CONF_LIST_B: "todo.list_b",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_LEGACY,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN,
         },
     )
     entry = hass.config_entries.async_entries(DOMAIN)[0]
 
     options_result = await hass.config_entries.options.async_init(entry.entry_id)
     assert options_result["type"] is FlowResultType.FORM
+    assert CONF_TITLE_SPLIT_MODE not in options_result["data_schema"].schema
 
     options_result = await hass.config_entries.options.async_configure(
         options_result["flow_id"],
         user_input={
             CONF_INTERVAL: 30,
             CONF_REMOVE_DUPLICATES: True,
-            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN,
         },
     )
 
