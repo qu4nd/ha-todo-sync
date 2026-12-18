@@ -462,7 +462,9 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, details = summary.strip(), description.strip()
-            if supports is False:
+            # Only lists with native description support can interpret a title
+            # as a name/details pair. A title-only list has one opaque string.
+            if supports is True and not details:
                 name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
@@ -519,7 +521,10 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, desc = title, description.strip()
-            if supports is False:
+            # A title is only a shorthand for name + details on lists that can
+            # actually represent both fields. On title-only lists it is one string.
+            # An explicit native description always takes precedence.
+            if supports is True and not desc:
                 name, desc = self._split_title(title)
             if name:
                 # Keep the original provider title for safe service addressing;
@@ -852,7 +857,7 @@ class TodoSyncer:
     def _align_items_to_snapshot(
         self, entity_id: str, items: dict[ItemKey, TodoItem]
     ) -> dict[ItemKey, TodoItem]:
-        """Preserve known identities when a title-only provider serializes details."""
+        """Preserve known identities across lists with different detail capabilities."""
         supports_description = self._supports_description(entity_id)
         matches_by_item: dict[ItemKey, list[tuple[ItemKey, TodoItem]]] = {}
 
@@ -862,8 +867,18 @@ class TodoSyncer:
             if supports_description is not False:
                 matches = [
                     key for key, item in items.items()
-                    if item["name"] == snapshot_item["name"]
-                    and item["description"] == snapshot_item["description"]
+                    if (
+                        item["name"] == snapshot_item["name"]
+                        and item["description"] == snapshot_item["description"]
+                    )
+                    # A title-only source is intentionally treated as one name.
+                    # If that exact name was already synchronized to this list,
+                    # preserve it even when the configured title parser would
+                    # otherwise interpret its punctuation as a details separator.
+                    or (
+                        not snapshot_item["description"]
+                        and item["title"] == snapshot_item["name"]
+                    )
                 ]
             else:
                 expected_title = self._title(
@@ -911,10 +926,10 @@ class TodoSyncer:
         self, raw_a: list[dict], raw_b: list[dict]
     ) -> tuple[dict[ItemKey, TodoItem], dict[ItemKey, TodoItem]]:
         """Parse provider data and resolve reads that are stale after our own writes."""
-        # Preserve snapshot identities for title-only providers. In particular,
-        # "none" parses a serialized title as one name, while the snapshot still
-        # stores the original name/details pair. Exact serialized-title matching
-        # keeps that existing logical identity stable without allowing mode changes.
+        # Preserve snapshot identities across capability boundaries. A title-only
+        # list contributes one opaque title; on a details-capable list, the configured
+        # parser may interpret that title unless the snapshot proves it was already
+        # synchronized as a complete name.
         items_a = self._align_items_to_snapshot(self.a, self._parse(self.a, raw_a))
         items_b = self._align_items_to_snapshot(self.b, self._parse(self.b, raw_b))
         # Completed provider records are history, not active list content. Keep
