@@ -130,7 +130,9 @@ async def test_options_flow_preserves_immutable_title_mode(
     }
 
 @pytest.mark.asyncio
-async def test_options_flow_migrates_legacy_title_setting(hass):
+async def test_options_flow_migrates_legacy_title_setting(
+    hass, enable_custom_integrations
+):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="todo.list_a|todo.list_b",
