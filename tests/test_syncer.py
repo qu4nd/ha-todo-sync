@@ -479,6 +479,23 @@ def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
     assert aligned[key]["description"] == ""
 
 
+def test_native_description_takes_precedence_over_title_parsing_and_snapshot(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    syncer._snapshot = {
+        _identity("Eier - 6", ""): item("Eier - 6"),
+    }
+
+    parsed = syncer._parse(
+        "todo.a",
+        [{"summary": "Eier - 6", "description": "dozen", "status": "needs_action"}],
+    )
+    aligned = syncer._align_items_to_snapshot("todo.a", parsed)
+
+    assert set(aligned) == {_identity("Eier - 6", "dozen")}
+    assert aligned[_identity("Eier - 6", "dozen")]["description"] == "dozen"
+
+
 def test_snapshot_restores_details_after_title_serialization(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda entity_id: entity_id == "todo.a"
