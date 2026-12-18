@@ -819,14 +819,74 @@ class TodoSyncer:
                 raise _TodoListReadError(entity_id) from err
         return raw[self.a], raw[self.b]
 
+    def _align_items_to_snapshot(
+        self, entity_id: str, items: dict[ItemKey, TodoItem]
+    ) -> dict[ItemKey, TodoItem]:
+        """Preserve known identities when a title-only provider serializes details."""
+        supports_description = self._supports_description(entity_id)
+        matches_by_item: dict[ItemKey, list[tuple[ItemKey, TodoItem]]] = {}
+
+        for snapshot_key, snapshot_item in self._snapshot.items():
+            if snapshot_item["status"] != OPEN:
+                continue
+            if supports_description is not False:
+                matches = [
+                    key for key, item in items.items()
+                    if item["name"] == snapshot_item["name"]
+                    and item["description"] == snapshot_item["description"]
+                ]
+            else:
+                expected_title = self._title(
+                    entity_id,
+                    snapshot_item["name"],
+                    snapshot_item["description"],
+                )
+                matches = [
+                    key for key, item in items.items()
+                    if item["title"] == expected_title
+                ]
+
+            if len(matches) == 1:
+                matches_by_item.setdefault(matches[0], []).append(
+                    (snapshot_key, snapshot_item)
+                )
+
+        # Only apply one-to-one matches. Ambiguous representations must not be
+        # guessed, and a target key occupied by an unrelated item must not be
+        # overwritten.
+        mappings = {
+            parsed_key: candidates[0]
+            for parsed_key, candidates in matches_by_item.items()
+            if len(candidates) == 1
+        }
+        mapped_keys = set(mappings)
+        mappings = {
+            parsed_key: (snapshot_key, snapshot_item)
+            for parsed_key, (snapshot_key, snapshot_item) in mappings.items()
+            if snapshot_key not in items or snapshot_key in mapped_keys
+        }
+
+        aligned = {
+            key: item for key, item in items.items() if key not in mappings
+        }
+        for parsed_key, (snapshot_key, snapshot_item) in mappings.items():
+            current = dict(items[parsed_key])
+            current["name"] = snapshot_item["name"]
+            current["description"] = snapshot_item["description"]
+            aligned[snapshot_key] = current
+
+        return aligned
+
     def _prepare_items(
         self, raw_a: list[dict], raw_b: list[dict]
     ) -> tuple[dict[ItemKey, TodoItem], dict[ItemKey, TodoItem]]:
         """Parse provider data and resolve reads that are stale after our own writes."""
-        # The title-splitting mode is fixed for this config entry, so parsing
-        # remains consistent with the snapshot for the entry's entire lifetime.
-        items_a = self._parse(self.a, raw_a)
-        items_b = self._parse(self.b, raw_b)
+        # Preserve snapshot identities for title-only providers. In particular,
+        # "none" parses a serialized title as one name, while the snapshot still
+        # stores the original name/details pair. Exact serialized-title matching
+        # keeps that existing logical identity stable without allowing mode changes.
+        items_a = self._align_items_to_snapshot(self.a, self._parse(self.a, raw_a))
+        items_b = self._align_items_to_snapshot(self.b, self._parse(self.b, raw_b))
         # Completed provider records are history, not active list content. Keep
         # them in the comparison only when the last common snapshot says the item
         # was open; that is the one case where completion is a real state change.
