@@ -3,18 +3,18 @@
     "step": {
       "user": {
         "title": "To-do Sync",
-        "description": "Choose two to-do lists whose open items should be synchronized. Set the sync interval and optional cleanup and title handling below. You can change these settings later.",
+        "description": "Choose two to-do lists whose open items should be synchronized. Set the sync interval, optional duplicate cleanup, and title handling below. The title-handling mode is fixed after setup; to change it, remove this config entry and set it up again.",
         "data": {
           "list_a": "List A",
           "list_b": "List B",
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "split_title": "Automatically split titles into name and description"
+          "title_split_mode": "Title handling for lists without description support"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
           "remove_duplicates": "Enabled by default for new setups. Completes extra open copies of the same item, keeping one open copy per list. Each extra copy must have a unique provider UID; if the provider cannot identify it safely, synchronization stops and this option must be disabled for that list pair.",
-          "split_title": "For lists without description support, use the first word as the item name and the rest as its description. Turn this off to keep the full title as the item name."
+          "title_split_mode": "Choose how a single title is interpreted when the other list cannot store a separate description. Hyphen and Colon split only when the selected delimiter has whitespace immediately on both sides (for example, 'Milk - 2L' or 'Milk : 2L'). Compact or partially spaced forms remain unchanged, protecting names such as 'low-fat milk' and 'AC:DC'. Both sides must contain text. This mode is fixed after setup. To change it, remove and recreate this config entry. Lists with native description support are unaffected."
         }
       },
       "reconfigure": {
@@ -58,17 +58,25 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "For lists without description support, the first word becomes the item name and the rest becomes its description. Disable this option to keep the complete title intact.",
+        "description": "Change the sync interval and duplicate-cleanup behavior for this list pair. Title handling is fixed during setup; remove and recreate the config entry to choose another mode.",
         "data": {
           "interval": "Sync interval (minutes)",
-          "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "split_title": "Automatically split titles into name and description"
+          "remove_duplicates": "Automatically complete duplicate open items (recommended)"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
-          "remove_duplicates": "Completes extra open copies of the same item, keeping one open copy per list.",
-          "split_title": "For lists without description support, use the first word as the item name and the rest as its description. Turn this off to keep the full title as the item name."
+          "remove_duplicates": "Completes extra open copies of the same item, keeping one open copy per list."
         }
+      }
+    }
+  },
+  "selector": {
+    "title_split_mode": {
+      "options": {
+        "legacy": "First word (Legacy)",
+        "none": "No split",
+        "hyphen": "Split at first hyphen (-)",
+        "colon": "Split at first colon (:)"
       }
     }
   }

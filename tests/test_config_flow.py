@@ -6,6 +6,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.todo_sync.config_flow import _title_split_mode
 from custom_components.todo_sync.const import (
     CONF_INTERVAL,
     CONF_LIST_A,
@@ -13,9 +14,24 @@ from custom_components.todo_sync.const import (
     CONF_REMOVE_DUPLICATES,
     CONF_RESET_SYNC_STATE,
     CONF_SPLIT_TITLE,
+    CONF_TITLE_SPLIT_MODE,
+    TITLE_SPLIT_MODE_HYPHEN,
+    TITLE_SPLIT_MODE_LEGACY,
+    TITLE_SPLIT_MODE_NONE,
     DOMAIN,
     SCAN_INTERVAL_MINUTES,
 )
+
+@pytest.mark.parametrize(
+    ("legacy_value", "expected_mode"),
+    [
+        (True, TITLE_SPLIT_MODE_LEGACY),
+        (False, TITLE_SPLIT_MODE_NONE),
+    ],
+)
+def test_legacy_boolean_title_setting_maps_to_new_mode(legacy_value, expected_mode):
+    assert _title_split_mode({CONF_SPLIT_TITLE: legacy_value}) == expected_mode
+
 
 @pytest.mark.asyncio
 async def test_setup_stores_lists_as_data_and_settings_as_options(
@@ -34,7 +50,7 @@ async def test_setup_stores_lists_as_data_and_settings_as_options(
             CONF_LIST_B: "todo.list_b",
             CONF_INTERVAL: 15,
             CONF_REMOVE_DUPLICATES: True,
-            CONF_SPLIT_TITLE: False,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE,
         },
     )
 
@@ -47,7 +63,7 @@ async def test_setup_stores_lists_as_data_and_settings_as_options(
     assert entry.options == {
         CONF_INTERVAL: 15,
         CONF_REMOVE_DUPLICATES: True,
-        CONF_SPLIT_TITLE: False,
+        CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE,
     }
 
 @pytest.mark.asyncio
@@ -69,10 +85,12 @@ async def test_setup_defaults_are_preserved(hass, enable_custom_integrations):
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert entry.options[CONF_INTERVAL] == SCAN_INTERVAL_MINUTES
     assert entry.options[CONF_REMOVE_DUPLICATES] is True
-    assert entry.options[CONF_SPLIT_TITLE] is True
+    assert entry.options[CONF_TITLE_SPLIT_MODE] == TITLE_SPLIT_MODE_LEGACY
 
 @pytest.mark.asyncio
-async def test_options_flow_can_change_setup_settings(hass, enable_custom_integrations):
+async def test_options_flow_preserves_immutable_title_mode(
+    hass, enable_custom_integrations
+):
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_USER},
@@ -84,20 +102,23 @@ async def test_options_flow_can_change_setup_settings(hass, enable_custom_integr
             CONF_LIST_B: "todo.list_b",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_SPLIT_TITLE: True,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN,
         },
     )
     entry = hass.config_entries.async_entries(DOMAIN)[0]
 
     options_result = await hass.config_entries.options.async_init(entry.entry_id)
     assert options_result["type"] is FlowResultType.FORM
+    assert all(
+        getattr(key, "schema", key) != CONF_TITLE_SPLIT_MODE
+        for key in options_result["data_schema"].schema
+    )
 
     options_result = await hass.config_entries.options.async_configure(
         options_result["flow_id"],
         user_input={
             CONF_INTERVAL: 30,
             CONF_REMOVE_DUPLICATES: True,
-            CONF_SPLIT_TITLE: False,
         },
     )
 
@@ -105,8 +126,41 @@ async def test_options_flow_can_change_setup_settings(hass, enable_custom_integr
     assert entry.options == {
         CONF_INTERVAL: 30,
         CONF_REMOVE_DUPLICATES: True,
-        CONF_SPLIT_TITLE: False,
+        CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN,
     }
+
+@pytest.mark.asyncio
+async def test_options_flow_migrates_legacy_title_setting(
+    hass, enable_custom_integrations
+):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="todo.list_a|todo.list_b",
+        data={CONF_LIST_A: "todo.list_a", CONF_LIST_B: "todo.list_b"},
+        options={
+            CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
+            CONF_REMOVE_DUPLICATES: False,
+            CONF_SPLIT_TITLE: False,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_INTERVAL: 30,
+            CONF_REMOVE_DUPLICATES: True,
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {
+        CONF_INTERVAL: 30,
+        CONF_REMOVE_DUPLICATES: True,
+        CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE,
+    }
+
 
 @pytest.mark.asyncio
 async def test_setup_rejects_the_same_list_twice(hass, enable_custom_integrations):
@@ -122,7 +176,7 @@ async def test_setup_rejects_the_same_list_twice(hass, enable_custom_integration
             CONF_LIST_B: "todo.list_a",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_SPLIT_TITLE: True,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_LEGACY,
         },
     )
 
@@ -293,7 +347,7 @@ async def test_setup_rejects_an_existing_pair_in_reverse_order(
             CONF_LIST_B: "todo.list_a",
             CONF_INTERVAL: SCAN_INTERVAL_MINUTES,
             CONF_REMOVE_DUPLICATES: False,
-            CONF_SPLIT_TITLE: True,
+            CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_LEGACY,
         },
     )
 

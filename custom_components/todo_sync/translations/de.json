@@ -3,18 +3,18 @@
     "step": {
       "user": {
         "title": "To-do Sync",
-        "description": "Wähle zwei To-do-Listen aus, deren offene Einträge synchronisiert werden sollen. Lege unten das Sync-Intervall sowie die optionale Bereinigung und Titelaufteilung fest. Du kannst diese Einstellungen später ändern.",
+        "description": "Wähle zwei To-do-Listen aus, deren offene Einträge synchronisiert werden sollen. Lege unten das Sync-Intervall, die optionale Bereinigung und die Titelaufteilung fest. Die Titelaufteilung ist nach der Einrichtung fest; für einen anderen Modus musst du diesen Integrationseintrag entfernen und neu einrichten.",
         "data": {
           "list_a": "Liste A",
           "list_b": "Liste B",
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "split_title": "Titel automatisch in Name und Beschreibung aufteilen"
+          "title_split_mode": "Titelaufteilung für Listen ohne Beschreibungsunterstützung"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
           "remove_duplicates": "Bei neuen Einrichtungen standardmäßig aktiviert. Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten. Jede zusätzliche Kopie benötigt eine eindeutige Provider-UID. Kann der Provider sie nicht eindeutig identifizieren, wird die Synchronisierung aus Sicherheitsgründen angehalten; deaktiviere die Option für dieses Listenpaar.",
-          "split_title": "Bei Listen ohne Beschreibungsunterstützung wird das erste Wort als Name und der Rest als Beschreibung verwendet. Deaktiviere die Option, um den vollständigen Titel als Namen beizubehalten."
+          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Bindestrich und Doppelpunkt werden nur getrennt, wenn direkt vor und nach dem Trennzeichen ein Leerzeichen steht (z. B. 'Milch - 2 l' oder 'Milch : 2 l'). Kompakte oder nur teilweise getrennte Schreibweisen bleiben unverändert. So bleiben Namen wie 'fettarme Milch' und 'AC:DC' erhalten. Beide Teile müssen Text enthalten. Der Modus ist nach der Einrichtung fest. Für eine Änderung musst du diesen Integrationseintrag entfernen und neu einrichten. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
         }
       },
       "reconfigure": {
@@ -58,17 +58,25 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "Bei Listen ohne Beschreibungsunterstützung wird das erste Wort zum Namen und der Rest zur Beschreibung. Deaktiviere diese Option, um den vollständigen Titel beizubehalten.",
+        "description": "Hier kannst du das Sync-Intervall und das Verhalten bei doppelten Einträgen ändern. Die Titelaufteilung wird bei der Einrichtung festgelegt. Für einen anderen Modus musst du den Integrationseintrag entfernen und neu einrichten.",
         "data": {
           "interval": "Sync-Intervall (Minuten)",
-          "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "split_title": "Titel automatisch in Name und Beschreibung aufteilen"
+          "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
-          "remove_duplicates": "Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten.",
-          "split_title": "Bei Listen ohne Beschreibungsunterstützung wird das erste Wort als Name und der Rest als Beschreibung verwendet. Deaktiviere die Option, um den vollständigen Titel als Namen beizubehalten."
+          "remove_duplicates": "Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten."
         }
+      }
+    }
+  },
+  "selector": {
+    "title_split_mode": {
+      "options": {
+        "legacy": "Erstes Wort (Legacy)",
+        "none": "Keine Aufteilung",
+        "hyphen": "Beim ersten Bindestrich (-) aufteilen",
+        "colon": "Beim ersten Doppelpunkt (:) aufteilen"
       }
     }
   }

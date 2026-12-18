@@ -12,6 +12,11 @@ from custom_components.todo_sync.const import (
     CONF_LIST_A,
     CONF_LIST_B,
     CONF_SPLIT_TITLE,
+    CONF_TITLE_SPLIT_MODE,
+    TITLE_SPLIT_MODE_COLON,
+    TITLE_SPLIT_MODE_HYPHEN,
+    TITLE_SPLIT_MODE_LEGACY,
+    TITLE_SPLIT_MODE_NONE,
 )
 from custom_components.todo_sync.policy import MAX_RETRY_SECONDS, RETRY_SECONDS
 from custom_components.todo_sync.storage import TodoSyncStorage
@@ -327,6 +332,54 @@ def test_split_title_extracts_numeric_quantities(syncer, title, expected):
     assert syncer._split_title(title) == expected
 
 
+@pytest.mark.parametrize(
+    ("mode", "title", "expected"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Red Peppers 5", ("Red", "Peppers 5")),
+        (TITLE_SPLIT_MODE_NONE, "Red Peppers 5", ("Red Peppers 5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - 5 - organic", ("Red Peppers", "5 - organic")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers-5", ("Red Peppers-5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers -5", ("Red Peppers -5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers- 5", ("Red Peppers- 5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk", ("Low-fat milk", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk - 2L", ("Low-fat milk", "2L")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk  -  2L", ("Low-fat milk", "2L")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk -2L", ("Low-fat milk -2L", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk- 2L", ("Low-fat milk- 2L", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Low-fat milk-2L", ("Low-fat milk-2L", "")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers : 5 : organic", ("Red Peppers", "5 : organic")),
+        (TITLE_SPLIT_MODE_COLON, "AC:DC", ("AC:DC", "")),
+        (TITLE_SPLIT_MODE_COLON, "AC:DC : Back in Black", ("AC:DC", "Back in Black")),
+        (TITLE_SPLIT_MODE_COLON, "AC:DC  :  Back in Black", ("AC:DC", "Back in Black")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers: 5", ("Red Peppers: 5", "")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers:5", ("Red Peppers:5", "")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers : 5", ("Red Peppers", "5")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers", ("Red Peppers", "")),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers", ("Red Peppers", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, " - 5", ("- 5", "")),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - ", ("Red Peppers -", "")),
+    ],
+)
+def test_split_title_supports_configured_modes(syncer, mode, title, expected):
+    syncer.title_split_mode = mode
+    assert syncer._split_title(title) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Red Peppers 5"),
+        (TITLE_SPLIT_MODE_NONE, "Red Peppers 5"),
+        (TITLE_SPLIT_MODE_HYPHEN, "Red Peppers - 5"),
+        (TITLE_SPLIT_MODE_COLON, "Red Peppers : 5"),
+    ],
+)
+def test_title_formats_details_with_configured_mode(syncer, mode, expected):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda _entity_id: False
+    assert syncer._title("todo.a", "Red Peppers", "5") == expected
+
+
 def test_parse_preserves_description_when_supported(syncer, hass):
     syncer._supports_description = lambda _entity_id: True
 
@@ -392,81 +445,8 @@ def test_parse_alexa_titles_splits_name_and_details(syncer):
     }
 
 
-def test_title_splitting_is_enabled_for_existing_entries_by_default(syncer):
-    assert syncer.split_title is True
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("new_split_title", [False, True])
-async def test_changing_title_splitting_preserves_snapshot_and_clears_pending_writes(
-    syncer, new_split_title
-):
-    stored_snapshot = {
-        _identity("Milk", "3"): item("Milk", description="3")
-    }
-    stored_data = {
-        "snapshot": {
-            '["milk","3"]': stored_snapshot[_identity("Milk", "3")]
-        },
-        "pending_writes": {"old-identity": {"expires": 9999999999}},
-        "status": {},
-        "split_title": not new_split_title,
-    }
-    syncer.split_title = new_split_title
-    syncer._store.async_load = AsyncMock(return_value=stored_data)
-    syncer._store.set_loaded_data(stored_data)
-    syncer._schedule = Mock()
-
-    with (
-        patch(
-            "custom_components.todo_sync.syncer.async_track_state_change_event",
-            return_value=lambda: None,
-        ),
-        patch(
-            "custom_components.todo_sync.syncer.async_track_time_interval",
-            return_value=lambda: None,
-        ),
-    ):
-        await syncer.async_start()
-
-    assert syncer._snapshot == stored_snapshot
-    assert syncer._pending_writes == {}
-    saved_data = syncer._store._store.async_save.await_args.args[0]
-    assert saved_data["split_title"] is new_split_title
-    assert saved_data["snapshot"] == {
-        '["milk","3"]': stored_snapshot[_identity("Milk", "3")]
-    }
-    assert saved_data["pending_writes"] == {}
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("old_split_title", "new_split_title"),
-    [(True, False), (False, True)],
-)
-async def test_sync_keeps_description_provider_and_title_only_identity_aligned(
-    syncer, old_split_title, new_split_title
-):
-    # The stored snapshot was created with the previous parsing strategy.
-    assert old_split_title != new_split_title
-    syncer.split_title = new_split_title
-    key = _identity("Milk", "3")
-    baseline = item("Milk", description="3")
-    syncer._snapshot = {key: dict(baseline)}
-    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
-    syncer._fetch = AsyncMock(side_effect=[
-        [{"summary": "Milk", "description": "3", "status": "needs_action"}],
-        [{"summary": "Milk 3", "status": "needs_action"}],
-        [{"summary": "Milk", "description": "3", "status": "needs_action"}],
-        [{"summary": "Milk 3", "status": "needs_action"}],
-    ])
-    syncer._apply = AsyncMock()
-
-    await syncer._sync("todo.a")
-    await syncer._sync("todo.b")
-
-    syncer._apply.assert_not_awaited()
-    assert syncer._snapshot == {key: baseline}
+def test_title_splitting_defaults_to_legacy_mode(syncer):
+    assert syncer.title_split_mode == TITLE_SPLIT_MODE_LEGACY
 
 
 def test_title_splitting_can_be_disabled_per_config_entry(hass, syncer):
@@ -477,12 +457,12 @@ def test_title_splitting_can_be_disabled_per_config_entry(hass, syncer):
     )
     other_syncer = TodoSyncer(hass, entry)
 
-    assert syncer.split_title is True
-    assert other_syncer.split_title is False
+    assert syncer.title_split_mode == TITLE_SPLIT_MODE_LEGACY
+    assert other_syncer.title_split_mode == TITLE_SPLIT_MODE_NONE
 
 
 def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
-    syncer.split_title = False
+    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
     syncer._supports_description = lambda _entity_id: False
 
     parsed = syncer._parse(
@@ -501,17 +481,184 @@ def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
     }
 
 
-def test_duplicate_cleanup_does_not_split_titles_when_disabled(syncer):
-    syncer.split_title = False
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "stored_split_title", "keep_pending"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, True, True),
+        (TITLE_SPLIT_MODE_NONE, False, True),
+        (TITLE_SPLIT_MODE_LEGACY, False, False),
+        (TITLE_SPLIT_MODE_NONE, True, False),
+        (TITLE_SPLIT_MODE_HYPHEN, True, False),
+        (TITLE_SPLIT_MODE_COLON, False, False),
+    ],
+)
+async def test_start_migrates_pending_writes_from_legacy_title_mode(
+    syncer, mode, stored_split_title, keep_pending
+):
+    syncer.title_split_mode = mode
+    stored_data = {
+        "snapshot": {},
+        "status": {},
+        "pending_writes": {"legacy-key": {"expires": 9999999999}},
+        "split_title": stored_split_title,
+    }
+    syncer._store._store.async_load = AsyncMock(return_value=stored_data)
+    syncer._store._store.async_save = AsyncMock()
+    syncer._schedule = Mock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await syncer.async_start()
+
+    assert bool(syncer._pending_writes) is keep_pending
+    saved_data = syncer._store._store.async_save.await_args.args[0]
+    assert "split_title" not in saved_data
+
+
+@pytest.mark.parametrize(
+    ("mode", "serialized_title"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Milk 3"),
+        (TITLE_SPLIT_MODE_NONE, "Milk 3"),
+        (TITLE_SPLIT_MODE_HYPHEN, "Milk - 3"),
+        (TITLE_SPLIT_MODE_COLON, "Milk : 3"),
+    ],
+)
+async def test_title_modes_preserve_snapshot_identity_across_syncs_and_restart(
+    syncer, hass, mode, serialized_title
+):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity("Milk", "3")
+    baseline = item("Milk", description="3")
+    syncer._snapshot = {key: dict(baseline)}
+    raw_a = [
+        {
+            "summary": "Milk",
+            "description": "3",
+            "status": "needs_action",
+            "uid": "bring-milk",
+        }
+    ]
+    raw_b = [
+        {
+            "summary": serialized_title,
+            "status": "needs_action",
+            "uid": "alexa-milk",
+        }
+    ]
+    syncer._fetch = AsyncMock(side_effect=[raw_a, raw_b, raw_a, raw_b])
+    syncer._apply = AsyncMock()
+
+    # Repeated syncs must keep the original logical identity and must not
+    # recreate or delete the title-only representation.
+    await syncer._sync("todo.a")
+    await syncer._sync("todo.b")
+
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {key: baseline}
+    stored_data = syncer._store_data()
+
+    # Restore the persisted snapshot in a fresh syncer, as Home Assistant would
+    # after a restart, then verify the next read is still identity-stable.
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: mode},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda entity_id: entity_id == "todo.a"
+    restarted._fetch = AsyncMock(side_effect=[raw_a, raw_b])
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync("todo.a")
+
+    restarted._apply.assert_not_awaited()
+    assert restarted._snapshot == {key: baseline}
+
+
+@pytest.mark.parametrize(
+    ("mode", "name", "description", "serialized_title"),
+    [
+        (
+            TITLE_SPLIT_MODE_HYPHEN,
+            "Low-fat milk",
+            "2L",
+            "Low-fat milk - 2L",
+        ),
+        (
+            TITLE_SPLIT_MODE_COLON,
+            "AC:DC",
+            "Back in Black",
+            "AC:DC : Back in Black",
+        ),
+    ],
+)
+def test_preferred_whitespace_separator_preserves_delimiters_in_item_name(
+    syncer, mode, name, description, serialized_title
+):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity(name, description)
+    syncer._snapshot = {key: item(name, description=description)}
+
+    items_a, items_b = syncer._prepare_items(
+        [
+            {
+                "summary": name,
+                "description": description,
+                "status": "needs_action",
+                "uid": "native-item",
+            }
+        ],
+        [
+            {
+                "summary": serialized_title,
+                "status": "needs_action",
+                "uid": "title-only-item",
+            }
+        ],
+    )
+
+    assert set(items_a) == {key}
+    assert set(items_b) == {key}
+
+
+def test_duplicate_cleanup_keeps_full_titles_when_splitting_is_disabled(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
     syncer._supports_description = lambda _entity_id: False
-    syncer._split_title = Mock(side_effect=AssertionError("title must not be split"))
     raw = [
         {"summary": "500 g chicken breast", "status": "needs_action", "uid": "one"},
         {"summary": "1 kg potatoes", "status": "needs_action", "uid": "two"},
     ]
 
     assert syncer._duplicate_cleanup_plan("todo.a", raw) == []
-    syncer._split_title.assert_not_called()
 
 
 def test_migrate_preserves_name_and_numeric_detail_pair(syncer):
@@ -761,7 +908,6 @@ async def test_new_item_on_a_is_applied_to_b(syncer):
                 "expires": syncer._pending_writes[syncer._pending_key("todo.b", _identity("Milch", "3"))]["expires"],
             }
         },
-        "split_title": True,
     })
 
 

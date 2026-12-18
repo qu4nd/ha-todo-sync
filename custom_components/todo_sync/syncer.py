@@ -24,12 +24,17 @@ from .const import (
     CONF_LIST_B,
     CONF_REMOVE_DUPLICATES,
     CONF_SPLIT_TITLE,
+    CONF_TITLE_SPLIT_MODE,
     DEBOUNCE_SECONDS,
     DOMAIN,
     DONE,
     OPEN,
     PENDING_WRITE_SECONDS,
     SCAN_INTERVAL_MINUTES,
+    TITLE_SPLIT_MODE_COLON,
+    TITLE_SPLIT_MODE_HYPHEN,
+    TITLE_SPLIT_MODE_LEGACY,
+    TITLE_SPLIT_MODE_NONE,
 )
 from .models import ItemKey, TodoItem
 from .policy import (
@@ -97,7 +102,12 @@ class TodoSyncer:
         # Missing options belong to configurations created before this setting existed;
         # keep their historical behavior. New config flows store the enabled default explicitly.
         self.remove_duplicates = bool(entry.options.get(CONF_REMOVE_DUPLICATES, False))
-        self.split_title = bool(entry.options.get(CONF_SPLIT_TITLE, True))
+        self.title_split_mode = entry.options.get(
+            CONF_TITLE_SPLIT_MODE,
+            TITLE_SPLIT_MODE_LEGACY
+            if entry.options.get(CONF_SPLIT_TITLE, True)
+            else TITLE_SPLIT_MODE_NONE,
+        )
         self._store = TodoSyncStorage(hass, f"{DOMAIN}.{entry.entry_id}")
         self._lock = asyncio.Lock()
         # Last successfully synchronized state, keyed by normalized name + description.
@@ -130,11 +140,18 @@ class TodoSyncer:
         self._storage_loaded = True
         self._snapshot = self._store.migrate_snapshot((data or {}).get("snapshot", {}))
         self._pending_writes = (data or {}).get("pending_writes", {})
-        # Pending writes use provider-independent identity keys from the previous
-        # parsing mode. They cannot safely be resolved after the identity strategy
-        # changes, but the snapshot is retained: it lets _prepare_items recognize
-        # the same logical entries in their new provider-specific representation.
-        if (data or {}).get("split_title", True) != self.split_title:
+        # Older versions allowed changing the boolean title-splitting option.
+        # Their stored marker lets us invalidate expectations created under a
+        # different parsing mode once, without reintroducing mutable modes.
+        stored_split_title = (data or {}).get("split_title")
+        current_legacy_mode = {
+            TITLE_SPLIT_MODE_LEGACY: True,
+            TITLE_SPLIT_MODE_NONE: False,
+        }.get(self.title_split_mode)
+        if isinstance(stored_split_title, bool) and (
+            current_legacy_mode is None
+            or stored_split_title != current_legacy_mode
+        ):
             self._pending_writes = {}
         now = time.time()
         self._pending_writes = {
@@ -187,7 +204,6 @@ class TodoSyncer:
             self._snapshot,
             self._pending_writes,
             self._persisted_status,
-            split_title=self.split_title,
         )
 
     async def _save_store(self) -> None:
@@ -447,10 +463,7 @@ class TodoSyncer:
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, details = summary.strip(), description.strip()
             if supports is False:
-                if self.split_title:
-                    name, details = self._split_title(name)
-                else:
-                    details = ""
+                name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
 
@@ -507,10 +520,7 @@ class TodoSyncer:
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, desc = title, description.strip()
             if supports is False:
-                if self.split_title:
-                    name, desc = self._split_title(title)
-                else:
-                    name, desc = title, ""
+                name, desc = self._split_title(title)
             if name:
                 # Keep the original provider title for safe service addressing;
                 # it is not part of cross-provider identity.
@@ -532,13 +542,42 @@ class TodoSyncer:
                     items[key] = parsed_item
         return items
 
-    @staticmethod
-    def _split_title(title: str) -> tuple[str, str]:
-        """Use the first word as the item name and everything after it as details."""
-        parts = title.strip().split(maxsplit=1)
-        if not parts:
-            return "", ""
-        return parts[0], parts[1] if len(parts) == 2 else ""
+    def _split_title(self, title: str) -> tuple[str, str]:
+        """Parse a title according to the configured title-splitting mode."""
+        title = title.strip()
+        if not title or self.title_split_mode == TITLE_SPLIT_MODE_NONE:
+            return title, ""
+        if self.title_split_mode == TITLE_SPLIT_MODE_LEGACY:
+            parts = title.split(maxsplit=1)
+            return parts[0], parts[1] if len(parts) == 2 else ""
+        separator = {
+            TITLE_SPLIT_MODE_HYPHEN: "-",
+            TITLE_SPLIT_MODE_COLON: ":",
+        }.get(self.title_split_mode)
+        if separator is None:
+            # Unknown values should fail safe by keeping the complete title intact.
+            return title, ""
+        # A delimiter is structural only when whitespace appears on both sides.
+        # This avoids splitting ordinary names such as "low-fat milk" or "AC:DC".
+        split_at = next(
+            (
+                index
+                for index, char in enumerate(title)
+                if char == separator
+                and index > 0
+                and index + 1 < len(title)
+                and title[index - 1].isspace()
+                and title[index + 1].isspace()
+            ),
+            None,
+        )
+        if split_at is None:
+            return title, ""
+        name = title[:split_at].strip()
+        description = title[split_at + 1:].strip()
+        if not name or not description:
+            return title, ""
+        return name, description
 
     def _supports_feature(
         self, entity_id: str, feature: TodoListEntityFeature
@@ -560,9 +599,17 @@ class TodoSyncer:
     def _title(self, entity_id: str, name: str, desc: str) -> str:
         # Title-only providers (notably Alexa) carry details in the title. Keep this
         # translation at the provider boundary; the shared ItemKey remains name/details.
-        if desc and self._supports_description(entity_id) is False:
-            return f"{name} {desc}"
-        return name
+        if not desc or self._supports_description(entity_id) is not False:
+            return name
+        separator = {
+            TITLE_SPLIT_MODE_LEGACY: " ",
+            TITLE_SPLIT_MODE_NONE: " ",
+            TITLE_SPLIT_MODE_HYPHEN: " - ",
+            TITLE_SPLIT_MODE_COLON: " : ",
+        }.get(self.title_split_mode)
+        if separator is None:
+            return name
+        return f"{name}{separator}{desc}"
 
     @staticmethod
     def _val(item: TodoItem | None) -> tuple[str, str] | None:
@@ -805,7 +852,7 @@ class TodoSyncer:
     def _align_items_to_snapshot(
         self, entity_id: str, items: dict[ItemKey, TodoItem]
     ) -> dict[ItemKey, TodoItem]:
-        """Keep known logical identities stable across title-splitting changes."""
+        """Preserve known identities when a title-only provider serializes details."""
         supports_description = self._supports_description(entity_id)
         matches_by_item: dict[ItemKey, list[tuple[ItemKey, TodoItem]]] = {}
 
@@ -864,9 +911,10 @@ class TodoSyncer:
         self, raw_a: list[dict], raw_b: list[dict]
     ) -> tuple[dict[ItemKey, TodoItem], dict[ItemKey, TodoItem]]:
         """Parse provider data and resolve reads that are stale after our own writes."""
-        # Preserve snapshot identities when a title-only provider changes between
-        # split and unsplit parsing. Its raw title can still identify the prior
-        # logical name/details pair, even though its newly parsed ItemKey differs.
+        # Preserve snapshot identities for title-only providers. In particular,
+        # "none" parses a serialized title as one name, while the snapshot still
+        # stores the original name/details pair. Exact serialized-title matching
+        # keeps that existing logical identity stable without allowing mode changes.
         items_a = self._align_items_to_snapshot(self.a, self._parse(self.a, raw_a))
         items_b = self._align_items_to_snapshot(self.b, self._parse(self.b, raw_b))
         # Completed provider records are history, not active list content. Keep
