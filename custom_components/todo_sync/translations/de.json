@@ -58,7 +58,7 @@
     "step": {
       "init": {
         "title": "To-do Sync",
-        "description": "Bei Listen ohne Beschreibungsunterstützung wird das erste Wort zum Namen und der Rest zur Beschreibung. Deaktiviere diese Option, um den vollständigen Titel beizubehalten.",
+        "description": "Lege fest, wie Titel bei Listen ohne native Beschreibungsunterstützung interpretiert werden. Du kannst das bisherige Verhalten (erstes Wort), keine Aufteilung oder die Trennung am Bindestrich beziehungsweise Doppelpunkt wählen. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen.",
         "data": {
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
