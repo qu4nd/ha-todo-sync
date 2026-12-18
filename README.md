@@ -80,11 +80,11 @@ The examples below illustrate the capability-based behavior. The configured pars
 
 | Scenario | List with details | ⇄ | List without details | How it's handled |
 | :--- | :--- | :---: | :--- | :--- |
-| **Send name + details** | **Name:** \`Milk\`<br>**Details:** \`3\` | ➡️ | **Title:** \`Milk 3\` | The two fields are serialized into one title. |
-| **Read a title-only item** | **Name:** \`Cheese 200 g\`<br>**Details:** *(empty)* | ⬅️ | **Title:** \`Cheese 200 g\` | The complete title remains one name; it is not guessed apart. |
-| **Parse a title on a details list** | **Title:** \`yellow tomatoes\`<br>**Details:** *(empty)* | — | — | In Legacy mode, the configured rule interprets this as name \`yellow\`, details \`tomatoes\`. |
-| **Same name, different details** | **Name:** \`Pizza\`<br>**Details:** \`Four Cheese\` / \`Four Seasons\` | ⇄ | **Titles:** \`Pizza Four Cheese\` / \`Pizza Four Seasons\` | The snapshot preserves both distinct name/details pairs across the title-only representation. |
-| **Title-only name containing a separator** | **Name:** \`Pizza - Four Cheese\`<br>**Details:** *(empty)* | ⇄ | **Title:** \`Pizza - Four Cheese\` | If the snapshot knows this complete name, it is not reinterpreted as details on the return trip. |
+| **Send name + details** | **Name:** `Milk`<br>**Details:** `3` | ➡️ | **Title:** `Milk 3` | The two fields are serialized into one title. |
+| **Read a title-only item** | **Name:** `Cheese 200 g`<br>**Details:** *(empty)* | ⬅️ | **Title:** `Cheese 200 g` | The complete title remains one name; it is not guessed apart. |
+| **Parse a title on a details list** | **Title:** `yellow tomatoes`<br>**Details:** *(empty)* | — | — | In Legacy mode, the configured rule interprets this as name `yellow`, details `tomatoes`. |
+| **Same name, different details** | **Name:** `Pizza`<br>**Details:** `Four Cheese` / `Four Seasons` | ⇄ | **Titles:** `Pizza Four Cheese` / `Pizza Four Seasons` | The snapshot preserves both distinct name/details pairs across the title-only representation. |
+| **Title-only name containing a separator** | **Name:** `Pizza - Four Cheese`<br>**Details:** *(empty)* | ⇄ | **Title:** `Pizza - Four Cheese` | If the snapshot knows this complete name, it is not reinterpreted as details on the return trip. |
 
 ---
 
