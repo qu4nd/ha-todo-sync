@@ -171,10 +171,16 @@ class TodoSyncOptionsFlow(config_entries.OptionsFlowWithReload):
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            # Title handling is fixed when the config entry is created. Preserve it
+            # while allowing the interval and duplicate-cleanup options to change.
+            options = {**self.config_entry.options, **user_input}
+            options[CONF_TITLE_SPLIT_MODE] = _title_split_mode(
+                self.config_entry.options
+            )
+            options.pop(CONF_SPLIT_TITLE, None)
+            return self.async_create_entry(data=options)
         current = self.config_entry.options.get(CONF_INTERVAL, SCAN_INTERVAL_MINUTES)
         remove_duplicates = self.config_entry.options.get(CONF_REMOVE_DUPLICATES, False)
-        title_split_mode = _title_split_mode(self.config_entry.options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -191,14 +197,6 @@ class TodoSyncOptionsFlow(config_entries.OptionsFlowWithReload):
                     vol.Required(
                         CONF_REMOVE_DUPLICATES, default=remove_duplicates
                     ): selector.BooleanSelector(),
-                    vol.Required(
-                        CONF_TITLE_SPLIT_MODE, default=title_split_mode
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=list(TITLE_SPLIT_MODES),
-                            translation_key=CONF_TITLE_SPLIT_MODE,
-                        )
-                    ),
                 }
             ),
         )
