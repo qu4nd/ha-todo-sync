@@ -62,14 +62,19 @@ Your existing Home Assistant provider integrations may still communicate with th
 
 ## 🧠 How Item Names & Details Are Bridged
 
-Lists like **Bring!** store the item name and its details separately, whereas **Alexa** only supports a single item title. For providers without description support, **To-do Sync** offers four explicit title-handling modes:
+Lists can support separate details or store only a single title. This is a capability of each list, independent of its provider. **To-do Sync** uses the configured title-parsing mode only when reading a list that supports separate details and the native description is empty:
 
-- **First word (Legacy)** (default): The first word becomes the item name; everything after the first space becomes the description. This preserves the historical behavior.
+- **First word (Legacy)** (default): The first word becomes the item name; everything after the first space becomes the description.
 - **No split:** The complete title remains the item name and no description is extracted.
-- **Hyphen separator:** Split only at a hyphen (`-`) surrounded by whitespace, for example `Red Peppers - 5`. Titles such as `Red Peppers-5`, `Red Peppers -5`, and `Red Peppers- 5` remain unchanged.
-- **Colon separator:** Split only at a colon (`:`) surrounded by whitespace, for example `Red Peppers : 5`. Titles such as `Red Peppers:5` and `Red Peppers: 5` remain unchanged.
+- **Hyphen separator:** Split only at a hyphen (\`-\`) surrounded by whitespace, for example \`Red Peppers - 5\`.
+- **Colon separator:** Split only at a colon (\`:\`) surrounded by whitespace, for example \`Red Peppers : 5\`.
 
-A delimiter is recognized only when whitespace appears immediately on both sides. This protects names such as `low-fat milk` and `AC:DC`; compact or partially spaced forms are deliberately not guessed. Both the name and description must be non-empty; otherwise, the complete title remains the item name. When writing to a title-only provider, the integration uses canonical formats with spaces on both sides of the selected delimiter (`name - description` or `name : description`). **No split** controls how incoming titles are parsed; when sending an item with a native description to a title-only provider, the description is still appended to the title with a space so that information is not discarded. With **Hyphen** or **Colon**, the selected separator is also used when serializing a native description into a title-only provider. This setting only affects providers without native description support; providers that support separate descriptions continue to use those fields directly. The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The provider lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. If existing title formats do not match the new mode, items may be interpreted as different entries; review both lists before enabling synchronization again.
+A native, non-empty description always takes precedence over title parsing. Compact or partially spaced separators are not guessed; names such as \`low-fat milk\` and \`AC:DC\` remain intact. Both parts must be non-empty for a split to be accepted.
+
+A list without separate-description support always contributes its complete title as one name. The integration does not infer details from arbitrary titles on such a list. When sending an item with a name and description to a list without details, To-do Sync serializes both into one title using the configured separator (or a space in Legacy/No split mode). When that exact title is later read back, the saved synchronization snapshot restores the original name/details pair. A title-only item that is not known to the snapshot remains one complete name when synchronized to a details-capable list.
+
+The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
+
 
 The examples below show **Legacy** mode; Hyphen and Colon use their selected separators when creating and parsing title-only entries.
 
