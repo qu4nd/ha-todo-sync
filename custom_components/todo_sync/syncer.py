@@ -557,28 +557,17 @@ class TodoSyncer:
         if separator is None:
             # Unknown values should fail safe by keeping the complete title intact.
             return title, ""
-        positions = [index for index, char in enumerate(title) if char == separator]
-        if not positions:
+        # A delimiter is structural only when whitespace appears on both sides.
+        # This avoids splitting ordinary names such as "low-fat milk" or "AC:DC".
+        marker = f" {separator} "
+        split_at = title.find(marker)
+        if split_at < 0:
             return title, ""
-
-        # Prefer a delimiter adjacent to whitespace. This preserves common
-        # names such as "low-fat milk" when the serialized separator is " - ".
-        # Compact titles such as "Eggs-6" still fall back to the first delimiter.
-        split_at = next(
-            (
-                index
-                for index in positions
-                if (index > 0 and title[index - 1].isspace())
-                or (index + 1 < len(title) and title[index + 1].isspace())
-            ),
-            positions[0],
-        )
-        name, description = title[:split_at], title[split_at + 1 :]
-        if not name.strip() or not description.strip():
+        name = title[:split_at].strip()
+        description = title[split_at + len(marker):].strip()
+        if not name or not description:
             return title, ""
-        # Whitespace around the delimiter is optional; outgoing titles use a
-        # canonical, human-readable separator in _title().
-        return name.strip(), description.strip()
+        return name, description
 
     def _supports_feature(
         self, entity_id: str, feature: TodoListEntityFeature
@@ -606,7 +595,7 @@ class TodoSyncer:
             TITLE_SPLIT_MODE_LEGACY: " ",
             TITLE_SPLIT_MODE_NONE: " ",
             TITLE_SPLIT_MODE_HYPHEN: " - ",
-            TITLE_SPLIT_MODE_COLON: ": ",
+            TITLE_SPLIT_MODE_COLON: " : ",
         }.get(self.title_split_mode)
         if separator is None:
             return name
