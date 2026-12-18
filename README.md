@@ -23,7 +23,7 @@
 ## ✨ Features
 
 * 🔄 **True Two-Way Sync:** Adding an item or removing/completing an open item on either list is mirrored on the other, using a persistent three-way state snapshot.
-* ⚖️ **Smart Quantity & Details Bridging:** Automatically translates between lists *with* item descriptions (e.g., **Bring!**) and lists *without* them (e.g., **Alexa**). Items with the same name but different details remain separate. Title splitting can be disabled independently for each configured list pair.
+* ⚖️ **Smart Quantity & Details Bridging:** Automatically translates between lists *with* item descriptions (e.g., **Bring!**) and lists *without* them (e.g., **Alexa**). Items with the same name but different details remain separate. Title handling for lists without description support can be configured per list pair during setup (Legacy, No split, Hyphen, or Colon). The selected mode is fixed for that config entry.
 * ⚡ **Event-Driven + Periodic:** Reacts to Home Assistant list-change events (with a `3 s` debounce) and runs a configurable periodic fallback (`1–1440 min`, default `5 min`). End-to-end sync speed also depends on how quickly each provider updates its Home Assistant entity.
 * 🔘 **Ad-Hoc Sync Button:** Exposes a `Sync now` button entity per list pair for dashboards or custom automations.
 * 📊 **Synchronization Status:** Exposes a diagnostic sensor per list pair with the current sync state, last successful sync, last error timestamp, and number of changed items.
@@ -69,12 +69,12 @@ Lists like **Bring!** store the item name and its details separately, whereas **
 - **Hyphen separator:** Split at the first ` - `. For example, `Red Peppers - 5` becomes name `Red Peppers` and description `5`.
 - **Colon separator:** Split at the first `: `. For example, `Red Peppers: 5` becomes name `Red Peppers` and description `5`.
 
-Only the first matching separator is used. If a selected separator is not present, the complete title remains the item name. **No split** controls how incoming titles are parsed; when sending an item with a native description to a title-only provider, the description is still appended to the title with a space so that information is not discarded. This setting only affects providers without native description support; providers that support separate descriptions continue to use those fields directly. You can change the mode in the list pair’s Options.
+Only the first matching separator is used. If a selected separator is not present, the complete title remains the item name. **No split** controls how incoming titles are parsed; when sending an item with a native description to a title-only provider, the description is still appended to the title with a space so that information is not discarded. With **Hyphen** or **Colon**, the selected separator is also used when serializing a native description into a title-only provider. This setting only affects providers without native description support; providers that support separate descriptions continue to use those fields directly. The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the provider list contents remain untouched, but the integration starts with a fresh synchronization snapshot.
 
 | Action | Bring! (`todo.list_a`) | ⇄ | Alexa (`todo.alexa_shopping_list`) | How it's handled |
 | :--- | :--- | :---: | :--- | :--- |
 | **Add on Bring!** | **Item:** `Milk`<br>**Desc:** `3` | ➡️ | **Title:** `Milk 3` | Appends description to the title on lists without description support. |
-| **Add on Alexa** | **Item:** `Cheese`<br>**Desc:** `200 g` | ⬅️ | **Title:** `Cheese 200 g` | Splits after the first word: `Cheese` is the name and `200 g` the detail. |
+| **Add on Alexa** | **Item:** `Cheese`<br>**Desc:** `200 g` | ⬅️ | **Title:** `Cheese 200 g` | Legacy mode splits after the first word: `Cheese` is the name and `200 g` the detail. |
 | **Text Details** | **Item:** `yellow`<br>**Desc:** `tomatoes` | 🔄 | **Title:** `yellow tomatoes` | The first word remains the identity even when the detail is ordinary text rather than a quantity. |
 | **Same Name, Different Details** | **Items:** `Pizza` + **Desc:** `Four Cheese` and `Four Seasons` | 🔄 | **Titles:** `Pizza Four Cheese` and `Pizza Four Seasons` | Both titles become the same name (`Pizza`) with different details, so neither entry overwrites the other. |
 | **Numbers & Product Names** | **Item:** `Formula`<br>**Desc:** `1` | 🔄 | **Title:** `Formula 1` | Numbers are treated like any other detail; no special quantity or product-name detection is attempted. |
