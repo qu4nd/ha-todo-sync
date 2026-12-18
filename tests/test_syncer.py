@@ -12,6 +12,7 @@ from custom_components.todo_sync.const import (
     CONF_LIST_A,
     CONF_LIST_B,
     CONF_SPLIT_TITLE,
+    CONF_TITLE_SPLIT_MODE,
     TITLE_SPLIT_MODE_COLON,
     TITLE_SPLIT_MODE_HYPHEN,
     TITLE_SPLIT_MODE_LEGACY,
@@ -462,6 +463,72 @@ def test_parse_keeps_full_title_when_splitting_is_disabled(syncer):
             "uid": "chicken",
         }
     }
+
+
+@pytest.mark.asyncio
+async def test_none_mode_preserves_snapshot_identity_across_syncs_and_restart(
+    syncer, hass
+):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity("Milk", "3")
+    baseline = item("Milk", description="3")
+    syncer._snapshot = {key: dict(baseline)}
+    raw_a = [
+        {
+            "summary": "Milk",
+            "description": "3",
+            "status": "needs_action",
+            "uid": "bring-milk",
+        }
+    ]
+    raw_b = [
+        {"summary": "Milk 3", "status": "needs_action", "uid": "alexa-milk"}
+    ]
+    syncer._fetch = AsyncMock(side_effect=[raw_a, raw_b, raw_a, raw_b])
+    syncer._apply = AsyncMock()
+
+    # Repeated syncs must keep the original logical identity and must not
+    # recreate or delete the title-only representation.
+    await syncer._sync("todo.a")
+    await syncer._sync("todo.b")
+
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {key: baseline}
+    stored_data = syncer._store_data()
+
+    # Restore the persisted snapshot in a fresh syncer, as Home Assistant would
+    # after a restart, then verify the next read is still identity-stable.
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_NONE},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda entity_id: entity_id == "todo.a"
+    restarted._fetch = AsyncMock(side_effect=[raw_a, raw_b])
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync("todo.a")
+
+    restarted._apply.assert_not_awaited()
+    assert restarted._snapshot == {key: baseline}
 
 
 def test_duplicate_cleanup_keeps_full_titles_when_splitting_is_disabled(syncer):
