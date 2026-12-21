@@ -147,6 +147,17 @@ jobs:
           path.write_text(notes + "\n", encoding="utf-8")
           PY
 
+            # Append optional, version-specific notes maintained in the repository.
+            notes_file="release-notes/${tag}.md"
+            if [[ -f "$notes_file" ]]; then
+              printf "\n" >> generated-notes.md
+              cat "$notes_file" >> generated-notes.md
+              printf "\n" >> generated-notes.md
+              echo "Appended additional release notes from $notes_file."
+            else
+              echo "No additional release notes found at $notes_file."
+            fi
+
             if [[ "$is_prerelease" == "true" ]]; then
               gh release create "$tag" \
                 --target "$MERGE_SHA" \
