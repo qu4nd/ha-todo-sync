@@ -230,16 +230,63 @@ def test_missing_capability_metadata_preserves_native_descriptions(syncer, hass)
 
 
 @pytest.mark.asyncio
-async def test_create_keeps_description_when_capability_metadata_is_missing(syncer, hass):
+@pytest.mark.parametrize(
+    ("current", "service", "expected_data"),
+    [
+        (
+            {},
+            "add_item",
+            {"entity_id": "todo.a", "item": "Milk", "description": "1 litre"},
+        ),
+        (
+            {_identity("Milk", "1 litre"): item("Milk")},
+            "update_item",
+            {"entity_id": "todo.a", "item": "Milk", "description": "1 litre"},
+        ),
+    ],
+)
+async def test_apply_sends_native_description_when_capability_metadata_is_missing(
+    syncer, hass, current, service, expected_data
+):
     hass.states.async_set("todo.a", "0", attributes={})
-    syncer._call = AsyncMock()
     target = item("Milk", description="1 litre")
 
-    await syncer._apply("todo.a", {}, _identity("Milk", "1 litre"), target)
+    with patch.object(
+        type(syncer.hass.services), "async_call", autospec=True
+    ) as call:
+        await syncer._apply("todo.a", current, _identity("Milk", "1 litre"), target)
 
-    syncer._call.assert_awaited_once_with(
+    call.assert_awaited_once_with(
+        syncer.hass.services, "todo", service, expected_data, blocking=True
+    )
+
+
+@pytest.mark.asyncio
+async def test_apply_surfaces_native_description_write_failure_when_metadata_is_missing(
+    syncer, hass
+):
+    hass.states.async_set("todo.a", "0", attributes={})
+
+    with patch.object(
+        type(syncer.hass.services),
+        "async_call",
+        autospec=True,
+        side_effect=RuntimeError("description write failed"),
+    ) as call:
+        with pytest.raises(RuntimeError, match="description write failed"):
+            await syncer._apply(
+                "todo.a",
+                {},
+                _identity("Milk", "1 litre"),
+                item("Milk", description="1 litre"),
+            )
+
+    call.assert_awaited_once_with(
+        syncer.hass.services,
+        "todo",
         "add_item",
         {"entity_id": "todo.a", "item": "Milk", "description": "1 litre"},
+        blocking=True,
     )
 
 
