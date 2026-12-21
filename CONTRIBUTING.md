@@ -69,6 +69,8 @@ Releases are prepared manually through the **Prepare release** GitHub Actions wo
 
 The workflow opens a manifest-only release pull request. Existing validation and automatic merge protections apply, after which the publish workflow creates the matching tag and GitHub release and uploads the integration ZIP. There are no nightly builds or automatic beta releases after ordinary merges. A stable release after a beta series uses the same target version without its beta suffix.
 
+Optional version-specific release notes can be added as `release-notes/v<version>.md` on `main` before publishing (for example, `release-notes/v0.1.41.md`). The publish workflow appends this file to GitHub's automatically generated notes when it exists. If no matching file exists, the release is published with the generated notes only. See [`release-notes/README.md`](release-notes/README.md) for details.
+
 ## Making a change
 
 - Keep changes focused and avoid provider-specific behavior unless there is a demonstrated compatibility need.
