@@ -9,12 +9,12 @@
           "list_b": "Liste B",
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "title_split_mode": "Titelaufteilung für Listen ohne Beschreibungsunterstützung"
+          "title_split_mode": "Titelaufteilung für Listen mit Detailunterstützung"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
           "remove_duplicates": "Bei neuen Einrichtungen standardmäßig aktiviert. Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten. Jede zusätzliche Kopie benötigt eine eindeutige Provider-UID. Kann der Provider sie nicht eindeutig identifizieren, wird die Synchronisierung aus Sicherheitsgründen angehalten; deaktiviere die Option für dieses Listenpaar.",
-          "title_split_mode": "Lege fest, wie ein einzelner Titel interpretiert wird, wenn die andere Liste keine separate Beschreibung speichern kann. Bindestrich und Doppelpunkt werden nur getrennt, wenn direkt vor und nach dem Trennzeichen ein Leerzeichen steht (z. B. 'Milch - 2 l' oder 'Milch : 2 l'). Kompakte oder nur teilweise getrennte Schreibweisen bleiben unverändert. So bleiben Namen wie 'fettarme Milch' und 'AC:DC' erhalten. Beide Teile müssen Text enthalten. Der Modus ist nach der Einrichtung fest. Für eine Änderung musst du diesen Integrationseintrag entfernen und neu einrichten. Listen mit nativer Beschreibungsunterstützung sind davon nicht betroffen."
+          "title_split_mode": "Lege fest, wie Titel in Listen mit separaten Details interpretiert werden, wenn die native Beschreibung leer ist. Eine vorhandene Beschreibung hat immer Vorrang. Listen ohne Detailunterstützung behandeln den vollständigen Titel als Namen und teilen ihn nicht auf. Wenn Details an eine solche Liste übertragen werden, fügt To-do Sync beide Teile zu einem Titel zusammen; der gespeicherte Synchronisations-Snapshot kann die ursprüngliche Trennung bei unverändertem Titel wiederherstellen. Bindestrich und Doppelpunkt werden nur bei Leerzeichen auf beiden Seiten erkannt. Kompakte Schreibweisen wie 'AC:DC' bleiben unverändert. Der Modus ist nach der Einrichtung fest; für eine Änderung musst du den Integrationseintrag entfernen und neu einrichten."
         }
       },
       "reconfigure": {
