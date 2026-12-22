@@ -2247,10 +2247,10 @@ async def test_normalize_split_titles_retries_stale_readback(syncer):
 
     assert result == refreshed
     syncer._call.assert_awaited_once()
-    syncer._fetch.assert_has_awaits([
-        pytest.call("todo.a"),
-        pytest.call("todo.a"),
-    ])
+    assert [entry.args for entry in syncer._fetch.await_args_list] == [
+        ("todo.a",),
+        ("todo.a",),
+    ]
     sleep.assert_awaited_once_with(0.25)
 
 
