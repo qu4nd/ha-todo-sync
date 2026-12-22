@@ -954,6 +954,130 @@ class TodoSyncer:
 
         return aligned
 
+    async def _normalize_split_titles(
+        self, entity_id: str, raw: list[dict]
+    ) -> list[dict]:
+        """Normalize safely addressable parsed titles in place on detail-capable lists."""
+        if self._supports_description(entity_id) is not True:
+            return raw
+
+        # Validate the complete provider response before making any writes. Parsing
+        # remains the single source of truth for the configured mode and native
+        # descriptions always take precedence.
+        self._parse(entity_id, raw)
+        if not self._should_split_title(entity_id):
+            return raw
+
+        uid_counts: dict[str, int] = {}
+        summary_counts: dict[str, int] = {}
+        identity_counts: dict[ItemKey, int] = {}
+        candidates: list[tuple[dict, str, str]] = []
+
+        for item in raw:
+            uid = item.get("uid")
+            if isinstance(uid, str) and uid:
+                uid_counts[uid] = uid_counts.get(uid, 0) + 1
+
+            summary = item.get("summary")
+            if isinstance(summary, str):
+                title = summary.strip()
+                summary_counts[title] = summary_counts.get(title, 0) + 1
+            else:
+                continue
+
+            if item.get("status") != OPEN:
+                continue
+
+            native_description = (item.get("description") or "").strip()
+            if native_description:
+                name, description = title, native_description
+            else:
+                name, description = self._split_title(title)
+
+            if not name:
+                continue
+            key = _identity(name, description)
+            identity_counts[key] = identity_counts.get(key, 0) + 1
+
+            # Only separator/legacy parsing of a title with no native description
+            # is eligible for normalization. Existing native descriptions are never
+            # reinterpreted or overwritten.
+            if not native_description and description and name != title:
+                candidates.append((item, name, description))
+
+        if not candidates:
+            return raw
+
+        target_name_counts: dict[str, int] = {}
+        for _item, name, _description in candidates:
+            target_name_counts[name] = target_name_counts.get(name, 0) + 1
+
+        updates: list[tuple[str, str, str, str | None]] = []
+        for item, name, description in candidates:
+            title = item["summary"].strip()
+            key = _identity(name, description)
+            if identity_counts.get(key) != 1:
+                # Another active item already represents this identity. Do not
+                # collapse or rewrite ambiguous entries.
+                continue
+
+            uid = item.get("uid")
+            if isinstance(uid, str) and uid:
+                if uid_counts.get(uid) != 1:
+                    continue
+                address = uid
+                stable_uid: str | None = uid
+            else:
+                # A summary fallback is safe only when the old title is unique and
+                # the new title will also remain unique for future provider writes.
+                if (
+                    summary_counts.get(title, 0) != 1
+                    or summary_counts.get(name, 0) != 0
+                    or target_name_counts.get(name, 0) != 1
+                ):
+                    continue
+                address = title
+                stable_uid = None
+            updates.append((address, name, description, stable_uid))
+
+        if not updates:
+            return raw
+
+        for address, name, description, _uid in updates:
+            await self._call(
+                "update_item",
+                {
+                    "entity_id": entity_id,
+                    "item": address,
+                    "rename": name,
+                    "description": description,
+                },
+            )
+
+        refreshed = await self._fetch(entity_id)
+        for _address, name, description, uid in updates:
+            if uid is not None:
+                matches = [item for item in refreshed if item.get("uid") == uid]
+            else:
+                matches = [
+                    item for item in refreshed
+                    if item.get("summary") == name
+                    and (item.get("description") or "").strip() == description
+                ]
+            if (
+                len(matches) != 1
+                or matches[0].get("summary") != name
+                or (matches[0].get("description") or "").strip() != description
+            ):
+                raise RuntimeError("Could not verify in-place title normalization")
+
+        _LOGGER.debug(
+            "sync_event=titles_normalized category=title_normalization list=%s count=%d",
+            self._list_side(entity_id),
+            len(updates),
+        )
+        return refreshed
+
     def _prepare_items(
         self, raw_a: list[dict], raw_b: list[dict]
     ) -> tuple[dict[ItemKey, TodoItem], dict[ItemKey, TodoItem]]:
@@ -1098,6 +1222,11 @@ class TodoSyncer:
             duplicates_b = self._duplicate_cleanup_plan(self.b, raw_b)
             raw_a = await self._cleanup_duplicate_uids(self.a, raw_a, duplicates_a)
             raw_b = await self._cleanup_duplicate_uids(self.b, raw_b, duplicates_b)
+
+        # Normalize parsed titles before building the shared identities and snapshot.
+        # Each provider is updated in place using its own UID (or a unique safe title).
+        raw_a = await self._normalize_split_titles(self.a, raw_a)
+        raw_b = await self._normalize_split_titles(self.b, raw_b)
         items_a, items_b = self._prepare_items(raw_a, raw_b)
 
         # A completely empty list can be a transient provider/API read failure.
