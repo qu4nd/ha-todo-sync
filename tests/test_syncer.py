@@ -2260,3 +2260,70 @@ async def test_normalize_split_titles_does_not_change_title_only_list(syncer):
     assert result is raw
     syncer._call.assert_not_awaited()
     syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalized_identity_snapshot_survives_restart(syncer, hass):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    split_raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "list-a-uid",
+    }]
+    normalized_a = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "list-a-uid",
+    }]
+    normalized_b = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "list-b-uid",
+    }]
+    syncer._fetch = AsyncMock(side_effect=[split_raw, normalized_b, normalized_a])
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync("todo.a")
+
+    key = _identity("Pizza", "Salami")
+    expected_snapshot = {key: item("Pizza", description="Salami")}
+    assert syncer._snapshot == expected_snapshot
+    stored_data = syncer._store_data()
+
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda _entity_id: True
+    restarted._fetch = AsyncMock(side_effect=[normalized_a, normalized_b])
+    restarted._call = AsyncMock()
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync("todo.a")
+
+    assert restarted._snapshot == expected_snapshot
+    restarted._call.assert_not_awaited()
+    restarted._apply.assert_not_awaited()
