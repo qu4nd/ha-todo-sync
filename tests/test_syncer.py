@@ -598,7 +598,6 @@ def test_snapshot_keeps_reverse_parsed_title_identity(syncer):
     assert set(aligned) == {key}
     assert aligned[key]["name"] == "Test"
     assert aligned[key]["description"] == "1"
-
 def test_parse_details_capable_list_splits_title_when_native_description_is_empty(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
@@ -1197,8 +1196,7 @@ async def test_sync_continues_after_write_failure_and_preserves_only_failed_snap
     syncer._fetch = AsyncMock(
         side_effect=[
             [{"summary": "Wasser", "status": "needs_action", "description": ""}],            [
-                {"summary": name, "status": "needs_action", "description": ""}
-                for name in ("Milch", "Brot", "Wasser")
+                {"summary": name, "status": "needs_action", "description": ""}                for name in ("Milch", "Brot", "Wasser")
             ],
         ]
     )
@@ -1797,8 +1795,7 @@ async def test_duplicate_cleanup_completes_extra_exact_matches_by_uid(syncer):
     refreshed = [raw[0], *raw[3:]]
     syncer._call = AsyncMock()    syncer._fetch = AsyncMock(return_value=refreshed)
 
-    plan = syncer._duplicate_cleanup_plan("todo.a", raw)
-    result = await syncer._cleanup_duplicate_uids("todo.a", raw, plan)
+    plan = syncer._duplicate_cleanup_plan("todo.a", raw)    result = await syncer._cleanup_duplicate_uids("todo.a", raw, plan)
 
     assert plan == ["complete", "complete-2"]
     assert [call.args for call in syncer._call.await_args_list] == [
@@ -2289,10 +2286,7 @@ async def test_normalized_identity_snapshot_survives_restart(syncer, hass):
     await syncer._sync("todo.a")
 
     key = _identity("Pizza", "Salami")
-    expected_title = "Pizza" if details_entity == "todo.a" else "Pizza - Salami"
-    expected_snapshot = {
-        key: item("Pizza", description="Salami", title=expected_title)
-    }
+    expected_snapshot = {key: item("Pizza", description="Salami")}
     assert syncer._snapshot == expected_snapshot
     stored_data = syncer._store_data()
 
@@ -2381,7 +2375,10 @@ async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart
     await syncer._sync(details_entity)
 
     key = _identity("Pizza", "Salami")
-    expected_snapshot = {key: item("Pizza", description="Salami")}
+    expected_title = "Pizza" if details_entity == "todo.a" else "Pizza - Salami"
+    expected_snapshot = {
+        key: item("Pizza", description="Salami", title=expected_title)
+    }
     assert syncer._snapshot == expected_snapshot
     syncer._call.assert_awaited_once_with(
         "update_item",
