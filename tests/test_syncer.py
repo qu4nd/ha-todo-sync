@@ -2337,7 +2337,6 @@ async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart
 ):
     """A title-only serialization and native details are the same logical item."""
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
-    title_only_entity = "todo.b" if details_entity == "todo.a" else "todo.a"
     syncer._supports_description = lambda entity_id: entity_id == details_entity
 
     combined = {
