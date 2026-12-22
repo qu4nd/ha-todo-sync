@@ -2358,10 +2358,10 @@ async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart
         "status": "needs_action",
         "uid": f"{details_entity}-uid",
     }
-    raw_a = split_before if details_entity == "todo.a" else combined
-    raw_b = split_before if details_entity == "todo.b" else combined
-    normalized_a = split_after if details_entity == "todo.a" else combined
-    normalized_b = split_after if details_entity == "todo.b" else combined
+    raw_a = [split_before] if details_entity == "todo.a" else [combined]
+    raw_b = [split_before] if details_entity == "todo.b" else [combined]
+    normalized_a = [split_after] if details_entity == "todo.a" else [combined]
+    normalized_b = [split_after] if details_entity == "todo.b" else [combined]
 
     # Simulate an existing snapshot that stored this item as one opaque title.
     old_key = _identity("Pizza - Salami", "")
@@ -2480,6 +2480,9 @@ async def test_mixed_capability_pair_copies_new_items_in_both_directions(
     if destination == details_entity:
         expected_data["description"] = "Salami"
     syncer._call.assert_awaited_once_with("add_item", expected_data)
+    expected_source_title = "Pizza" if source_entity == details_entity else "Pizza - Salami"
     assert syncer._snapshot == {
-        _identity("Pizza", "Salami"): item("Pizza", description="Salami")
+        _identity("Pizza", "Salami"): item(
+            expected_source_title, description="Salami"
+        )
     }
