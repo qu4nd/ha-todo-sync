@@ -1752,6 +1752,9 @@ async def test_write_failure_log_has_category_without_item_content(syncer, caplo
     assert "sync_event=write_failed" in caplog.text
     assert "category=write_failure" in caplog.text
     assert "destination=B" in caplog.text
+    assert "operation=apply" in caplog.text
+    assert "error_type=RuntimeError" in caplog.text
+    assert "error_message=[redacted] provider failure" in caplog.text
     assert "Secret item" not in caplog.text
 
 
