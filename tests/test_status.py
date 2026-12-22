@@ -297,7 +297,9 @@ async def test_transient_title_normalization_failure_is_reported_as_retrying(
 async def test_title_normalization_write_failure_remains_an_error(syncer, caplog):
     syncer._ready = lambda: True
     syncer._sync = AsyncMock(
-        side_effect=_TitleNormalizationError("todo.a", "normalization_write_failed")
+        side_effect=_TitleNormalizationError(
+            "todo.a", "normalization_write_failed"
+        )
     )
     syncer._schedule = lambda _trigger, _delay: None
 
