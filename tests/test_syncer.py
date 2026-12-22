@@ -2327,3 +2327,110 @@ async def test_normalized_identity_snapshot_survives_restart(syncer, hass):
     assert restarted._snapshot == expected_snapshot
     restarted._call.assert_not_awaited()
     restarted._apply.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("details_entity", ["todo.a", "todo.b"])
+async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart(
+    syncer, hass, details_entity
+):
+    """A title-only serialization and native details are the same logical item."""
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    title_only_entity = "todo.b" if details_entity == "todo.a" else "todo.a"
+    syncer._supports_description = lambda entity_id: entity_id == details_entity
+
+    combined = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": f"{title_only_entity}-uid",
+    }
+    split_before = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": f"{details_entity}-uid",
+    }
+    split_after = {
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": f"{details_entity}-uid",
+    }
+    raw_a = split_before if details_entity == "todo.a" else combined
+    raw_b = split_before if details_entity == "todo.b" else combined
+    normalized_a = split_after if details_entity == "todo.a" else combined
+    normalized_b = split_after if details_entity == "todo.b" else combined
+
+    # Simulate an existing snapshot that stored this item as one opaque title.
+    old_key = _identity("Pizza - Salami", "")
+    syncer._snapshot = {old_key: item("Pizza - Salami")}
+    syncer._fetch = AsyncMock(
+        side_effect=[
+            raw_a,
+            raw_b,
+            [split_after],
+            normalized_a,
+            normalized_b,
+        ]
+    )
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync(details_entity)
+
+    key = _identity("Pizza", "Salami")
+    expected_snapshot = {key: item("Pizza", description="Salami")}
+    assert syncer._snapshot == expected_snapshot
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": details_entity,
+            "item": f"{details_entity}-uid",
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+    syncer._apply.assert_not_awaited()
+
+    # Repeated sync must keep the title-only serialization paired with the
+    # native description without rewriting either provider item.
+    await syncer._sync(title_only_entity)
+    assert syncer._snapshot == expected_snapshot
+    syncer._call.assert_awaited_once()
+    syncer._apply.assert_not_awaited()
+
+    # The normalized identity must also survive loading the persisted snapshot.
+    stored_data = syncer._store_data()
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda entity_id: entity_id == details_entity
+    restarted._fetch = AsyncMock(side_effect=[normalized_a, normalized_b])
+    restarted._call = AsyncMock()
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync(details_entity)
+
+    assert restarted._snapshot == expected_snapshot
+    restarted._call.assert_not_awaited()
+    restarted._apply.assert_not_awaited()
