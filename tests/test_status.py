@@ -8,7 +8,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.todo_sync.const import CONF_LIST_A, CONF_LIST_B
 from custom_components.todo_sync.status import SyncState, SyncStatus
-from custom_components.todo_sync.syncer import TodoSyncer, _TodoListReadError, _identity
+from custom_components.todo_sync.syncer import (
+    TodoSyncer,
+    _TitleNormalizationError,
+    _TodoListReadError,
+    _identity,
+)
 
 
 @pytest.fixture
@@ -61,6 +66,12 @@ def test_sync_status_ignores_non_string_optional_fields(field):
     status = SyncStatus.from_dict({field: {"unexpected": "value"}})
 
     assert getattr(status, field) is None
+
+
+def test_sync_status_restores_retrying_state():
+    status = SyncStatus.from_dict({"state": "retrying"})
+
+    assert status.state is SyncState.RETRYING
 
 
 @pytest.mark.parametrize("value", [-1, True, "3", 1.5, None])
@@ -248,6 +259,56 @@ async def test_read_failure_sets_non_sensitive_error_status(syncer):
     assert syncer.status_attributes["last_success"] == "2026-11-12T12:00:00+00:00"
     assert syncer.status_attributes["synced_items"] == 0
     assert "todo.private_list" not in str(syncer.status_attributes)
+
+
+@pytest.mark.asyncio
+async def test_transient_title_normalization_failure_is_reported_as_retrying(
+    syncer, caplog
+):
+    syncer._ready = lambda: True
+    syncer._sync = AsyncMock(
+        side_effect=_TitleNormalizationError(
+            "todo.a", "normalization_not_reflected"
+        )
+    )
+    scheduled = []
+    syncer._schedule = lambda trigger, delay: scheduled.append((trigger, delay))
+
+    with caplog.at_level(
+        logging.WARNING, logger="custom_components.todo_sync.syncer"
+    ):
+        await syncer._run(None)
+
+    assert syncer.status == "retrying"
+    assert syncer.status_attributes["last_error"] is None
+    assert syncer.status_attributes["last_error_type"] is None
+    assert "sync_event=title_normalization_retrying" in caplog.text
+    assert "sync_event=title_normalization_failed" not in caplog.text
+    assert scheduled == [(None, 30)]
+
+    # A later successful retry clears the transient state.
+    syncer._sync = AsyncMock(return_value=False)
+    await syncer._run(None)
+
+    assert syncer.status == "success"
+
+
+@pytest.mark.asyncio
+async def test_title_normalization_write_failure_remains_an_error(syncer, caplog):
+    syncer._ready = lambda: True
+    syncer._sync = AsyncMock(
+        side_effect=_TitleNormalizationError("todo.a", "normalization_write_failed")
+    )
+    syncer._schedule = lambda _trigger, _delay: None
+
+    with caplog.at_level(
+        logging.ERROR, logger="custom_components.todo_sync.syncer"
+    ):
+        await syncer._run(None)
+
+    assert syncer.status == "error"
+    assert syncer.status_attributes["last_error_type"] == "TitleNormalizationError"
+    assert "sync_event=title_normalization_failed" in caplog.text
 
 
 @pytest.mark.asyncio
