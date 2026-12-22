@@ -516,6 +516,18 @@ def test_parse_title_only_list_keeps_title_when_other_list_has_unknown_capabilit
     assert set(parsed) == {_identity("Test - 1", "")}
 
 
+def test_parse_title_only_list_keeps_names_without_configured_separator(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Pizza 4 Käse", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Pizza 4 Käse", "")}
+
+
 def test_title_only_and_details_capable_lists_share_parsed_identity(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda entity_id: entity_id == "todo.a"
