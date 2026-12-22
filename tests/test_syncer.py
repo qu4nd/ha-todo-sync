@@ -2240,3 +2240,23 @@ async def test_normalize_split_titles_wraps_provider_write_failure(syncer):
 
     syncer._call.assert_awaited_once()
     syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_does_not_change_title_only_list(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: False
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
