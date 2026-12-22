@@ -9,7 +9,7 @@
           "list_b": "List B",
           "interval": "Sync interval (minutes)",
           "remove_duplicates": "Automatically complete duplicate open items (recommended)",
-          "title_split_mode": "Title parsing for lists with description support"
+          "title_split_mode": "Title parsing mode"
         },
         "data_description": {
           "interval": "How often To-do Sync checks both lists automatically.",
