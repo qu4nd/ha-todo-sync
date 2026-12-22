@@ -9,7 +9,7 @@
           "list_b": "Liste B",
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "title_split_mode": "Titelaufteilung für Listen mit Detailunterstützung"
+          "title_split_mode": "Modus zur Titelaufteilung"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
