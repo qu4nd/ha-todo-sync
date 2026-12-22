@@ -376,7 +376,8 @@ class TodoSyncer:
                     self._schedule_retry(trigger, "duplicate_cleanup_failure")
             except _TitleNormalizationError as err:
                 _LOGGER.error(
-                    "sync_event=title_normalization_failed category=title_normalization_failure "
+                    "sync_event=title_normalization_failed "
+                    "category=title_normalization_failure "
                     "list=%s reason=%s",
                     self._list_side(err.entity_id),
                     err.reason,
@@ -980,7 +981,7 @@ class TodoSyncer:
     async def _normalize_split_titles(
         self, entity_id: str, raw: list[dict]
     ) -> list[dict]:
-        """Normalize safely addressable parsed titles in place on detail-capable lists."""
+        """Normalize safely addressable parsed titles in place on lists with details."""
         if self._supports_description(entity_id) is not True:
             return raw
 
