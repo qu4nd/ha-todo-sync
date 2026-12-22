@@ -610,15 +610,21 @@ class TodoSyncer:
     def _should_split_title(self, entity_id: str) -> bool:
         """Return whether this list pair can safely use the configured title parser.
 
-        A list with native descriptions can parse title-only input as before. A
-        title-only list may also parse it when its counterpart supports native
-        descriptions, allowing manually entered "name - details" titles to bridge
-        into the structured list. Unknown capability metadata remains fail-safe.
+        A list with native descriptions can use the configured parser as before.
+        A title-only list may parse input only when its counterpart supports native
+        descriptions and the configured mode uses an explicit separator. Legacy
+        whitespace parsing is intentionally not applied to title-only lists.
+        Unknown capability metadata remains fail-safe.
         """
         supports = self._supports_description(entity_id)
         if supports is True:
             return True
         if supports is not False:
+            return False
+        if self.title_split_mode not in (
+            TITLE_SPLIT_MODE_HYPHEN,
+            TITLE_SPLIT_MODE_COLON,
+        ):
             return False
         other_entity_id = self.b if entity_id == self.a else self.a
         return self._supports_description(other_entity_id) is True
