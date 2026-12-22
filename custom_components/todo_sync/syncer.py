@@ -442,7 +442,7 @@ class TodoSyncer:
 
     def _duplicate_cleanup_plan(self, entity_id: str, raw: list[dict]) -> list[str]:
         """Return the UIDs of extra open occurrences, grouped by logical identity."""
-        supports = self._supports_description(entity_id)
+        should_split = self._should_split_title(entity_id)
         # Snapshot-known names originating from a title-only list must stay whole
         # on a details-capable list, even if they contain the configured separator.
         known_whole_titles = {
@@ -471,7 +471,7 @@ class TodoSyncer:
             name, details = summary.strip(), description.strip()
             # Only lists with native description support can interpret a title
             # as a name/details pair. A title-only list has one opaque string.
-            if supports is True and not details and name not in known_whole_titles:
+            if should_split and not details and name not in known_whole_titles:
                 name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
@@ -509,7 +509,7 @@ class TodoSyncer:
 
     def _parse(self, entity_id: str, raw: list[dict]) -> dict[ItemKey, TodoItem]:
         items: dict[ItemKey, TodoItem] = {}
-        supports = self._supports_description(entity_id)
+        should_split = self._should_split_title(entity_id)
         for item in raw:
             if not isinstance(item, dict):
                 raise _InvalidItemIdentityError(entity_id, "invalid_item_record")
@@ -531,7 +531,7 @@ class TodoSyncer:
             # A title is only a shorthand for name + details on lists that can
             # actually represent both fields. On title-only lists it is one string.
             # An explicit native description always takes precedence.
-            if supports is True and not desc:
+            if should_split and not desc:
                 name, desc = self._split_title(title)
             if name:
                 # Keep the original provider title for safe service addressing;
@@ -607,6 +607,22 @@ class TodoSyncer:
         return self._supports_feature(
             entity_id, TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         )
+
+    def _should_split_title(self, entity_id: str) -> bool:
+        """Return whether this list pair can safely use the configured title parser.
+
+        A list with native descriptions can parse title-only input as before. A
+        title-only list may also parse it when its counterpart supports native
+        descriptions, allowing manually entered "name - details" titles to bridge
+        into the structured list. Unknown capability metadata remains fail-safe.
+        """
+        supports = self._supports_description(entity_id)
+        if supports is True:
+            return True
+        if supports is not False:
+            return False
+        other_entity_id = self.b if entity_id == self.a else self.a
+        return self._supports_description(other_entity_id) is True
 
     def _title(self, entity_id: str, name: str, desc: str) -> str:
         # Title-only lists carry one opaque string. Only serialize the shared
