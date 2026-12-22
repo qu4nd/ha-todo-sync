@@ -103,15 +103,6 @@ class _UnsupportedTodoOperationError(RuntimeError):
         self.feature = feature
 
 
-class _TodoServiceCallError(Exception):
-    """Wrap a Home Assistant to-do service failure with its operation name."""
-
-    def __init__(self, service: str, cause: Exception) -> None:
-        super().__init__(str(cause))
-        self.service = service
-        self.cause = cause
-
-
 class TodoSyncer:
     """Syncs two lists using a snapshot of the last synced state for diffing."""
 
@@ -717,7 +708,9 @@ class TodoSyncer:
         try:
             await self.hass.services.async_call("todo", service, data, blocking=True)
         except Exception as err:  # noqa: BLE001
-            raise _TodoServiceCallError(service, err) from err
+            # Preserve the provider's original exception type and traceback.
+            err.todo_service = service
+            raise
 
     async def _apply(
         self,
@@ -1259,11 +1252,11 @@ class TodoSyncer:
         except Exception as err:  # noqa: BLE001
             # Keep the old baseline for this item so the next run retries it. Other
             # items can still sync; _run schedules a bounded retry after this pass.
-            cause = err.cause if isinstance(err, _TodoServiceCallError) else err
+            cause = err
             operation = (
                 err.service
-                if isinstance(err, (_TodoServiceCallError, _UnsupportedTodoOperationError))
-                else "apply"
+                if isinstance(err, _UnsupportedTodoOperationError)
+                else getattr(err, "todo_service", "apply")
             )
             self._last_write_error_type = type(cause).__name__
             destination_side = "A" if dest_id == self.a else "B"
