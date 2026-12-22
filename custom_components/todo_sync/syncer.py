@@ -378,20 +378,37 @@ class TodoSyncer:
                 if err.reason != "duplicate_without_unique_uid":
                     self._schedule_retry(trigger, "duplicate_cleanup_failure")
             except _TitleNormalizationError as err:
-                _LOGGER.error(
-                    "sync_event=title_normalization_failed "
-                    "category=title_normalization_failure "
-                    "list=%s reason=%s",
-                    self._list_side(err.entity_id),
-                    err.reason,
-                )
-                await self._set_status(
-                    SyncState.ERROR,
-                    last_error=self._now(),
-                    last_error_type="TitleNormalizationError",
-                    synced_items=0,
-                )
-                self._schedule_retry(trigger, "title_normalization_failure")
+                if err.reason in {
+                    "normalization_not_reflected",
+                    "normalization_verification_failed",
+                }:
+                    _LOGGER.warning(
+                        "sync_event=title_normalization_retrying "
+                        "category=title_normalization_retry "
+                        "list=%s reason=%s",
+                        self._list_side(err.entity_id),
+                        err.reason,
+                    )
+                    await self._set_status(
+                        SyncState.RETRYING,
+                        synced_items=0,
+                    )
+                    self._schedule_retry(trigger, "title_normalization_retry")
+                else:
+                    _LOGGER.error(
+                        "sync_event=title_normalization_failed "
+                        "category=title_normalization_failure "
+                        "list=%s reason=%s",
+                        self._list_side(err.entity_id),
+                        err.reason,
+                    )
+                    await self._set_status(
+                        SyncState.ERROR,
+                        last_error=self._now(),
+                        last_error_type="TitleNormalizationError",
+                        synced_items=0,
+                    )
+                    self._schedule_retry(trigger, "title_normalization_failure")
             except _InvalidItemIdentityError as err:
                 _LOGGER.error(
                     "sync_event=invalid_identity category=invalid_identity "
