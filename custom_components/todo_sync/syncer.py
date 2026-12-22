@@ -54,6 +54,9 @@ _LOGGER = logging.getLogger(__name__)
 # A missing entity during startup is expected; warn only if it stays missing.
 MISSING_ENTITY_WARNING_SECONDS = 300
 
+# Retry only read-after-write verification; provider updates are never repeated.
+_TITLE_NORMALIZATION_VERIFY_DELAYS = (0.0, 0.25, 0.5, 1.0)
+
 
 def _identity(name: str, description: str) -> ItemKey:
     """Build the normalized identity shared by all providers."""
@@ -1069,25 +1072,50 @@ class TodoSyncer:
                         "description": description,
                     },
                 )
-            refreshed = await self._fetch(entity_id)
         except Exception as err:  # noqa: BLE001
             raise _TitleNormalizationError(entity_id, "normalization_write_failed") from err
 
-        for _address, name, description, uid in updates:
-            if uid is not None:
-                matches = [item for item in refreshed if item.get("uid") == uid]
-            else:
-                matches = [
-                    item for item in refreshed
-                    if item.get("summary") == name
-                    and (item.get("description") or "").strip() == description
-                ]
-            if (
-                len(matches) != 1
-                or matches[0].get("summary") != name
-                or (matches[0].get("description") or "").strip() != description
-            ):
-                raise _TitleNormalizationError(entity_id, "normalization_not_reflected")
+        def is_reflected(refreshed: list[dict]) -> bool:
+            for _address, name, description, uid in updates:
+                if uid is not None:
+                    matches = [item for item in refreshed if item.get("uid") == uid]
+                else:
+                    matches = [
+                        item for item in refreshed
+                        if item.get("summary") == name
+                        and (item.get("description") or "").strip() == description
+                    ]
+                if (
+                    len(matches) != 1
+                    or matches[0].get("summary") != name
+                    or (matches[0].get("description") or "").strip() != description
+                ):
+                    return False
+            return True
+
+        # Some providers acknowledge update_item before get_items exposes the
+        # new values. Retry only the read-back verification, never the writes.
+        refreshed = None
+        verification_error = None
+        verified = False
+        for delay in _TITLE_NORMALIZATION_VERIFY_DELAYS:
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                refreshed = await self._fetch(entity_id)
+            except Exception as err:  # noqa: BLE001
+                verification_error = err
+                continue
+            if is_reflected(refreshed):
+                verified = True
+                break
+
+        if not verified:
+            if refreshed is None and verification_error is not None:
+                raise _TitleNormalizationError(
+                    entity_id, "normalization_verification_failed"
+                ) from verification_error
+            raise _TitleNormalizationError(entity_id, "normalization_not_reflected")
 
         _LOGGER.debug(
             "sync_event=titles_normalized category=title_normalization list=%s count=%d",
