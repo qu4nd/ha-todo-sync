@@ -1752,6 +1752,9 @@ async def test_write_failure_log_has_category_without_item_content(syncer, caplo
     assert "sync_event=write_failed" in caplog.text
     assert "category=write_failure" in caplog.text
     assert "destination=B" in caplog.text
+    assert "operation=apply" in caplog.text
+    assert "error_type=RuntimeError" in caplog.text
+    assert "error_message=[redacted] provider failure" in caplog.text
     assert "Secret item" not in caplog.text
 
 
@@ -2548,3 +2551,19 @@ async def test_mixed_capability_pair_copies_new_items_in_both_directions(
             "Pizza", description="Salami", title=expected_source_title
         )
     }
+
+@pytest.mark.asyncio
+async def test_call_wraps_provider_failure_with_service_operation(syncer):
+    with patch.object(
+        type(syncer.hass.services),
+        "async_call",
+        autospec=True,
+        side_effect=RuntimeError("provider rejected update"),
+    ):
+        with pytest.raises(RuntimeError, match="provider rejected update") as exc_info:
+            await syncer._call(
+                "update_item",
+                {"entity_id": "todo.a", "item": "milk-uid"},
+            )
+
+    assert exc_info.value.todo_service == "update_item"

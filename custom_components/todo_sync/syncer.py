@@ -705,7 +705,12 @@ class TodoSyncer:
                 service, TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
             )
 
-        await self.hass.services.async_call("todo", service, data, blocking=True)
+        try:
+            await self.hass.services.async_call("todo", service, data, blocking=True)
+        except Exception as err:  # noqa: BLE001
+            # Preserve the provider's original exception type and traceback.
+            err.todo_service = service
+            raise
 
     async def _apply(
         self,
@@ -1247,22 +1252,44 @@ class TodoSyncer:
         except Exception as err:  # noqa: BLE001
             # Keep the old baseline for this item so the next run retries it. Other
             # items can still sync; _run schedules a bounded retry after this pass.
-            self._last_write_error_type = type(err).__name__
+            cause = err
+            operation = (
+                err.service
+                if isinstance(err, _UnsupportedTodoOperationError)
+                else getattr(err, "todo_service", "apply")
+            )
+            self._last_write_error_type = type(cause).__name__
             destination_side = "A" if dest_id == self.a else "B"
+            safe_message = str(cause) or "no_message"
+            # Provider exceptions can echo item titles or descriptions. Redact all
+            # known item text before writing the diagnostic message to the log.
+            for candidate in (key, s, dest):
+                if not isinstance(candidate, dict):
+                    continue
+                for field in ("title", "name", "description"):
+                    value = candidate.get(field)
+                    if isinstance(value, str) and value:
+                        safe_message = safe_message.replace(value, "[redacted]")
+            safe_message = " ".join(safe_message.split())[:200]
             if isinstance(err, _UnsupportedTodoOperationError):
                 _LOGGER.error(
                     "sync_event=write_failed category=unsupported_operation "
-                    "destination=%s operation=%s required_feature=%s",
+                    "destination=%s operation=%s error_type=%s "
+                    "error_message=%s required_feature=%s",
                     destination_side,
-                    err.service,
+                    operation,
+                    type(cause).__name__,
+                    safe_message,
                     err.feature.name,
                 )
             else:
                 _LOGGER.error(
                     "sync_event=write_failed category=write_failure "
-                    "destination=%s error=%s",
+                    "destination=%s operation=%s error_type=%s error_message=%s",
                     destination_side,
-                    type(err).__name__,
+                    operation,
+                    type(cause).__name__,
+                    safe_message,
                 )
             if s:
                 new_snapshot[key] = s
