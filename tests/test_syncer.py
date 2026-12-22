@@ -532,6 +532,25 @@ def test_title_only_and_details_capable_lists_share_parsed_identity(syncer):
     assert set(title_only) == set(details_capable) == {_identity("Test", "1")}
 
 
+def test_snapshot_keeps_reverse_parsed_title_identity(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity("Test", "1")
+    syncer._snapshot = {key: item("Test", description="1")}
+
+    aligned = syncer._align_items_to_snapshot(
+        "todo.b",
+        syncer._parse(
+            "todo.b",
+            [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+        ),
+    )
+
+    assert set(aligned) == {key}
+    assert aligned[key]["name"] == "Test"
+    assert aligned[key]["description"] == "1"
+
+
 def test_parse_details_capable_list_splits_title_when_native_description_is_empty(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
