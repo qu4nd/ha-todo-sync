@@ -492,6 +492,113 @@ def test_parse_title_only_list_keeps_complete_titles(syncer):
     }
 
 
+def test_parse_title_only_list_splits_when_other_list_supports_descriptions(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test", "1")}
+
+
+def test_parse_title_only_list_does_not_use_legacy_whitespace_split(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_LEGACY
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Pizza 4 Käse", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Pizza 4 Käse", "")}
+
+
+def test_parse_title_only_list_splits_colon_when_other_list_supports_descriptions(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_COLON
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test : 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test", "1")}
+
+
+def test_parse_title_only_list_does_not_split_in_no_split_mode(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test - 1", "")}
+
+
+def test_parse_title_only_list_keeps_title_when_other_list_has_unknown_capabilities(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: None
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test - 1", "")}
+
+
+def test_parse_title_only_list_keeps_names_without_configured_separator(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Pizza 4 Käse", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Pizza 4 Käse", "")}
+
+
+def test_title_only_and_details_capable_lists_share_parsed_identity(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    title_only = syncer._parse(
+        "todo.b",
+        [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+    )
+    details_capable = syncer._parse(
+        "todo.a",
+        [{"summary": "Test", "description": "1", "status": "needs_action"}],
+    )
+
+    assert set(title_only) == set(details_capable) == {_identity("Test", "1")}
+
+
+def test_snapshot_keeps_reverse_parsed_title_identity(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    key = _identity("Test", "1")
+    syncer._snapshot = {key: item("Test", description="1")}
+
+    aligned = syncer._align_items_to_snapshot(
+        "todo.b",
+        syncer._parse(
+            "todo.b",
+            [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+        ),
+    )
+
+    assert set(aligned) == {key}
+    assert aligned[key]["name"] == "Test"
+    assert aligned[key]["description"] == "1"
+
+
 def test_parse_details_capable_list_splits_title_when_native_description_is_empty(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
@@ -1785,6 +1892,17 @@ def test_duplicate_cleanup_keeps_title_only_titles_as_single_names(syncer):
 
 
 
+
+
+def test_duplicate_cleanup_parses_title_only_titles_when_counterpart_supports_details(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+    raw = [
+        {"summary": "Test - 1", "description": "", "status": "needs_action", "uid": "one"},
+        {"summary": "Test - 1", "description": "", "status": "needs_action", "uid": "two"},
+    ]
+
+    assert syncer._duplicate_cleanup_plan("todo.b", raw) == ["two"]
 
 
 def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):

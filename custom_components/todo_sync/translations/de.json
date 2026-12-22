@@ -9,12 +9,12 @@
           "list_b": "Liste B",
           "interval": "Sync-Intervall (Minuten)",
           "remove_duplicates": "Doppelte offene Einträge automatisch als erledigt markieren (empfohlen)",
-          "title_split_mode": "Titelaufteilung für Listen mit Detailunterstützung"
+          "title_split_mode": "Modus zur Titelaufteilung"
         },
         "data_description": {
           "interval": "Wie oft To-do Sync beide Listen automatisch abgleicht.",
           "remove_duplicates": "Bei neuen Einrichtungen standardmäßig aktiviert. Zusätzliche offene Kopien desselben Eintrags werden als erledigt markiert. Pro Liste bleibt eine offene Kopie erhalten. Jede zusätzliche Kopie benötigt eine eindeutige Provider-UID. Kann der Provider sie nicht eindeutig identifizieren, wird die Synchronisierung aus Sicherheitsgründen angehalten; deaktiviere die Option für dieses Listenpaar.",
-          "title_split_mode": "Lege fest, wie Titel in Listen mit separaten Details interpretiert werden, wenn die native Beschreibung leer ist. Eine vorhandene Beschreibung hat immer Vorrang. Listen ohne Detailunterstützung behandeln den vollständigen Titel als Namen und teilen ihn nicht auf. Wenn Details an eine solche Liste übertragen werden, fügt To-do Sync beide Teile zu einem Titel zusammen; der gespeicherte Synchronisations-Snapshot kann die ursprüngliche Trennung bei unverändertem Titel wiederherstellen. Bindestrich und Doppelpunkt werden nur bei Leerzeichen auf beiden Seiten erkannt. Kompakte Schreibweisen wie 'AC:DC' bleiben unverändert. Der Modus ist nach der Einrichtung fest; für eine Änderung musst du den Integrationseintrag entfernen und neu einrichten."
+          "title_split_mode": "Lege fest, wie Titel ohne native Beschreibung aufgeteilt werden, wenn mindestens eine Liste separate Details unterstützt. Eine vorhandene native Beschreibung hat immer Vorrang. Bei einer Liste ohne Detailunterstützung ist die rückwärtige Aufteilung ausschließlich in den Modi „Hyphen“ und „Colon“ möglich, sofern die andere Liste separate Details unterstützt und der konfigurierte Separator mit Leerzeichen auf beiden Seiten vorkommt. So wird beispielsweise 'Test - 1' zu Name 'Test' und Details '1'. In den Modi „Legacy“ und „No split“ bleibt der vollständige Titel einer solchen Liste unverändert. Werden Details an eine Liste ohne Detailunterstützung übertragen, fügt To-do Sync beide Teile zu einem Titel zusammen; der gespeicherte Synchronisations-Snapshot kann die ursprüngliche Trennung bei unverändertem Titel wiederherstellen. Kompakte Schreibweisen wie 'AC:DC' bleiben unverändert. Unbekannte Fähigkeitsdaten aktivieren die Aufteilung nicht. Der Modus ist nach der Einrichtung fest; für eine Änderung musst du den Integrationseintrag entfernen und neu einrichten."
         }
       },
       "reconfigure": {
