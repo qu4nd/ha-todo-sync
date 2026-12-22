@@ -467,13 +467,6 @@ class TodoSyncer:
     def _duplicate_cleanup_plan(self, entity_id: str, raw: list[dict]) -> list[str]:
         """Return the UIDs of extra open occurrences, grouped by logical identity."""
         should_split = self._should_split_title(entity_id)
-        # Snapshot-known names originating from a title-only list must stay whole
-        # on a details-capable list, even if they contain the configured separator.
-        known_whole_titles = {
-            snapshot_item["name"]
-            for snapshot_item in self._snapshot.values()
-            if snapshot_item["status"] == OPEN and not snapshot_item["description"]
-        }
         groups: dict[ItemKey, list[dict]] = {}
         uid_counts: dict[str, int] = {}
         for item in raw:
@@ -493,9 +486,9 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, details = summary.strip(), description.strip()
-            # A title-only list may use the parser only when its paired list
-            # explicitly supports separate descriptions.
-            if should_split and not details and name not in known_whole_titles:
+            # The configured parser is authoritative for this list pair.
+            # A prior snapshot must not override an explicit separator.
+            if should_split and not details:
                 name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
@@ -923,20 +916,18 @@ class TodoSyncer:
                         item["name"] == snapshot_item["name"]
                         and item["description"] == snapshot_item["description"]
                     )
-                    # A title-only source is intentionally treated as one name.
-                    # If that exact name was already synchronized to this list,
-                    # preserve it even when the configured title parser would
-                    # otherwise interpret its punctuation as a details separator.
-                    or (
-                        not snapshot_item["description"]
-                        and item["title"] == snapshot_item["name"]
-                        and (
-                            not item["description"]
-                            or item["name"] != item["title"]
-                        )
-                    )
                 ]
             else:
+                # A serialized title that matches the configured parser is the
+                # same logical (name, description) identity as its parsed form.
+                # Do not pin it to an older snapshot key that stored it as a
+                # whole title; let the normalized identity replace that baseline.
+                if (
+                    self._should_split_title(entity_id)
+                    and not snapshot_item["description"]
+                    and self._split_title(snapshot_item["name"])[1]
+                ):
+                    continue
                 expected_title = self._title(
                     entity_id,
                     snapshot_item["name"],
