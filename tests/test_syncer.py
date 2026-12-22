@@ -2220,6 +2220,69 @@ async def test_sync_normalizes_split_titles_on_either_list_without_recreating_it
 
 
 @pytest.mark.asyncio
+async def test_normalize_split_titles_retries_stale_readback(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    stale = raw
+    refreshed = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(side_effect=[stale, refreshed])
+
+    with patch(
+        "custom_components.todo_sync.syncer.asyncio.sleep",
+        new_callable=AsyncMock,
+    ) as sleep:
+        result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result == refreshed
+    syncer._call.assert_awaited_once()
+    syncer._fetch.assert_has_awaits([
+        pytest.call("todo.a"),
+        pytest.call("todo.a"),
+    ])
+    sleep.assert_awaited_once_with(0.25)
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_stops_after_bounded_readback_retries(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=raw)
+
+    with patch(
+        "custom_components.todo_sync.syncer.asyncio.sleep",
+        new_callable=AsyncMock,
+    ) as sleep:
+        with pytest.raises(
+            _TitleNormalizationError, match="normalization_not_reflected"
+        ):
+            await syncer._normalize_split_titles("todo.a", raw)
+
+    syncer._call.assert_awaited_once()
+    syncer._fetch.assert_awaited()
+    assert syncer._fetch.await_count == 4
+    assert [call.args[0] for call in sleep.await_args_list] == [0.25, 0.5, 1.0]
+
+
+@pytest.mark.asyncio
 async def test_normalize_split_titles_wraps_provider_write_failure(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
