@@ -102,6 +102,7 @@ class _UnsupportedTodoOperationError(RuntimeError):
         self.service = service
         self.feature = feature
 
+
 class _TodoServiceCallError(Exception):
     """Wrap a Home Assistant to-do service failure with its operation name."""
 
