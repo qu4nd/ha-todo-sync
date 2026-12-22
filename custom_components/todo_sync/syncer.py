@@ -469,8 +469,8 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, details = summary.strip(), description.strip()
-            # Only lists with native description support can interpret a title
-            # as a name/details pair. A title-only list has one opaque string.
+            # A title-only list may use the parser only when its paired list
+            # explicitly supports separate descriptions.
             if should_split and not details and name not in known_whole_titles:
                 name, details = self._split_title(name)
             if name:
@@ -528,9 +528,8 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, desc = title, description.strip()
-            # A title is only a shorthand for name + details on lists that can
-            # actually represent both fields. On title-only lists it is one string.
-            # An explicit native description always takes precedence.
+            # Parse title-only input only when this list or its counterpart
+            # explicitly supports separate descriptions. Native descriptions win.
             if should_split and not desc:
                 name, desc = self._split_title(title)
             if name:
