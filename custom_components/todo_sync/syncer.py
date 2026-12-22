@@ -73,6 +73,15 @@ class _DuplicateCleanupError(Exception):
         self.reason = reason
 
 
+class _TitleNormalizationError(Exception):
+    """Raised when an in-place title normalization cannot be completed safely."""
+
+    def __init__(self, entity_id: str, reason: str) -> None:
+        super().__init__(reason)
+        self.entity_id = entity_id
+        self.reason = reason
+
+
 class _InvalidItemIdentityError(ValueError):
     """Raised when provider data cannot produce a safe, stable item identity."""
 
@@ -365,6 +374,20 @@ class TodoSyncer:
                 )
                 if err.reason != "duplicate_without_unique_uid":
                     self._schedule_retry(trigger, "duplicate_cleanup_failure")
+            except _TitleNormalizationError as err:
+                _LOGGER.error(
+                    "sync_event=title_normalization_failed category=title_normalization_failure "
+                    "list=%s reason=%s",
+                    self._list_side(err.entity_id),
+                    err.reason,
+                )
+                await self._set_status(
+                    SyncState.ERROR,
+                    last_error=self._now(),
+                    last_error_type="TitleNormalizationError",
+                    synced_items=0,
+                )
+                self._schedule_retry(trigger, "title_normalization_failure")
             except _InvalidItemIdentityError as err:
                 _LOGGER.error(
                     "sync_event=invalid_identity category=invalid_identity "
@@ -1043,18 +1066,21 @@ class TodoSyncer:
         if not updates:
             return raw
 
-        for address, name, description, _uid in updates:
-            await self._call(
-                "update_item",
-                {
-                    "entity_id": entity_id,
-                    "item": address,
-                    "rename": name,
-                    "description": description,
-                },
-            )
+        try:
+            for address, name, description, _uid in updates:
+                await self._call(
+                    "update_item",
+                    {
+                        "entity_id": entity_id,
+                        "item": address,
+                        "rename": name,
+                        "description": description,
+                    },
+                )
+            refreshed = await self._fetch(entity_id)
+        except Exception as err:  # noqa: BLE001
+            raise _TitleNormalizationError(entity_id, "normalization_write_failed") from err
 
-        refreshed = await self._fetch(entity_id)
         for _address, name, description, uid in updates:
             if uid is not None:
                 matches = [item for item in refreshed if item.get("uid") == uid]
@@ -1069,7 +1095,7 @@ class TodoSyncer:
                 or matches[0].get("summary") != name
                 or (matches[0].get("description") or "").strip() != description
             ):
-                raise RuntimeError("Could not verify in-place title normalization")
+                raise _TitleNormalizationError(entity_id, "normalization_not_reflected")
 
         _LOGGER.debug(
             "sync_event=titles_normalized category=title_normalization list=%s count=%d",
