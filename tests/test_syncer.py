@@ -615,11 +615,12 @@ def test_parse_details_capable_list_splits_title_when_native_description_is_empt
 
 
 
-def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
+def test_snapshot_does_not_override_configured_parser_on_details_capable_list(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
-    key = _identity("Eier - 6", "")
-    syncer._snapshot = {key: item("Eier - 6")}
+    old_key = _identity("Eier - 6", "")
+    parsed_key = _identity("Eier", "6")
+    syncer._snapshot = {old_key: item("Eier - 6")}
 
     aligned = syncer._align_items_to_snapshot(
         "todo.a",
@@ -629,9 +630,9 @@ def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
         ),
     )
 
-    assert set(aligned) == {key}
-    assert aligned[key]["name"] == "Eier - 6"
-    assert aligned[key]["description"] == ""
+    assert set(aligned) == {parsed_key}
+    assert aligned[parsed_key]["name"] == "Eier"
+    assert aligned[parsed_key]["description"] == "6"
 
 
 def test_native_description_takes_precedence_over_title_parsing_and_snapshot(syncer):
@@ -1906,7 +1907,7 @@ def test_duplicate_cleanup_parses_title_only_titles_when_counterpart_supports_de
     assert syncer._duplicate_cleanup_plan("todo.b", raw) == ["two"]
 
 
-def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):
+def test_duplicate_cleanup_uses_configured_parser_despite_whole_title_snapshot(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
     syncer._snapshot = {
@@ -1917,7 +1918,7 @@ def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):
         {"summary": "Pizza", "description": "Four Cheese", "status": "needs_action", "uid": "separate-details"},
     ]
 
-    assert syncer._duplicate_cleanup_plan("todo.a", raw) == []
+    assert syncer._duplicate_cleanup_plan("todo.a", raw) == ["separate-details"]
 
 
 @pytest.mark.asyncio
