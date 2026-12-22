@@ -2004,3 +2004,218 @@ async def test_duplicate_cleanup_does_not_propagate_removal_but_later_removal_do
     )
     assert _identity("Salz", "") not in syncer._snapshot
     assert _identity("Brot", "") in syncer._snapshot
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "title", "expected_name", "expected_description", "normalizes"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Pizza - Salami", "Pizza", "- Salami", True),
+        (TITLE_SPLIT_MODE_HYPHEN, "Pizza - Salami", "Pizza", "Salami", True),
+        (TITLE_SPLIT_MODE_COLON, "Pizza : Salami", "Pizza", "Salami", True),
+        (TITLE_SPLIT_MODE_NONE, "Pizza - Salami", "Pizza - Salami", "", False),
+    ],
+)
+async def test_normalize_split_titles_uses_configured_parser(
+    syncer, mode, title, expected_name, expected_description, normalizes
+):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": title,
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    refreshed = [{
+        "summary": expected_name,
+        "description": expected_description,
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=refreshed)
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    if normalizes:
+        assert result == refreshed
+        syncer._call.assert_awaited_once_with(
+            "update_item",
+            {
+                "entity_id": "todo.a",
+                "item": "provider-item",
+                "rename": expected_name,
+                "description": expected_description,
+            },
+        )
+        syncer._fetch.assert_awaited_once_with("todo.a")
+    else:
+        assert result is raw
+        syncer._call.assert_not_awaited()
+        syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_never_overwrites_native_description(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "Extra Käse",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_skips_missing_uid_when_new_title_collides(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+        {
+            "summary": "Pizza",
+            "description": "4 Käse",
+            "status": "needs_action",
+        },
+    ]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_skips_duplicate_identity_without_unique_uid(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+    ]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_can_use_unique_summary_without_uid(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+    }]
+    refreshed = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=refreshed)
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result == refreshed
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": "todo.a",
+            "item": "Pizza - Salami",
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("split_entity", ["todo.a", "todo.b"])
+async def test_sync_normalizes_split_titles_on_either_list_without_recreating_items(
+    syncer, split_entity
+):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    split_uid = f"{split_entity}-uid"
+    split_raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": split_uid,
+    }]
+    normalized_raw = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": split_uid,
+    }]
+    other_raw = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "other-list-uid",
+    }]
+    if split_entity == "todo.a":
+        raw_a, raw_b = split_raw, other_raw
+        normalized_a, normalized_b = normalized_raw, other_raw
+    else:
+        raw_a, raw_b = other_raw, split_raw
+        normalized_a, normalized_b = other_raw, normalized_raw
+
+    syncer._fetch = AsyncMock(
+        side_effect=[raw_a, raw_b, normalized_raw, normalized_a, normalized_b]
+    )
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync("todo.a")
+
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": split_entity,
+            "item": split_uid,
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+    key = _identity("Pizza", "Salami")
+    assert syncer._snapshot == {key: item("Pizza", description="Salami")}
+    syncer._apply.assert_not_awaited()
+
+    # A second run sees the normalized provider record and performs no extra write.
+    await syncer._sync("todo.b")
+
+    syncer._call.assert_awaited_once()
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {key: item("Pizza", description="Salami")}
