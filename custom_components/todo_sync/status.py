@@ -11,6 +11,7 @@ class SyncState(str, Enum):
 
     IDLE = "idle"
     SYNCING = "syncing"
+    RETRYING = "retrying"
     WAITING = "waiting"
     HELD_BACK = "held_back"
     SUCCESS = "success"
