@@ -2435,3 +2435,52 @@ async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart
     assert restarted._snapshot == expected_snapshot
     restarted._call.assert_not_awaited()
     restarted._apply.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("details_entity", "source_entity"),
+    [
+        ("todo.a", "todo.a"),
+        ("todo.a", "todo.b"),
+        ("todo.b", "todo.a"),
+        ("todo.b", "todo.b"),
+    ],
+)
+async def test_mixed_capability_pair_copies_new_items_in_both_directions(
+    syncer, details_entity, source_entity
+):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    title_only_entity = "todo.b" if details_entity == "todo.a" else "todo.a"
+    destination = "todo.b" if source_entity == "todo.a" else "todo.a"
+    syncer._supports_description = lambda entity_id: entity_id == details_entity
+
+    detail_item = {
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "details-source-uid",
+    }
+    title_item = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "title-source-uid",
+    }
+    source_item = detail_item if source_entity == details_entity else title_item
+    raw_a = [source_item] if source_entity == "todo.a" else []
+    raw_b = [source_item] if source_entity == "todo.b" else []
+
+    syncer._fetch = AsyncMock(side_effect=[raw_a, raw_b])
+    syncer._call = AsyncMock()
+
+    await syncer._sync(source_entity)
+
+    expected_title = "Pizza" if destination == details_entity else "Pizza - Salami"
+    expected_data = {"entity_id": destination, "item": expected_title}
+    if destination == details_entity:
+        expected_data["description"] = "Salami"
+    syncer._call.assert_awaited_once_with("add_item", expected_data)
+    assert syncer._snapshot == {
+        _identity("Pizza", "Salami"): item("Pizza", description="Salami")
+    }
