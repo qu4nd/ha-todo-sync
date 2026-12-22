@@ -25,6 +25,7 @@ from custom_components.todo_sync.syncer import (
     _DuplicateCleanupError,
     _InvalidItemIdentityError,
     _TodoListReadError,
+    _TitleNormalizationError,
     _UnsupportedTodoOperationError,
     _identity,
 )
@@ -110,9 +111,9 @@ async def test_invalid_list_response_keeps_snapshot_and_does_not_apply_changes(
     syncer._store._store.async_save.assert_not_awaited()
 
 
-def item(name, status="needs_action", description=""):
+def item(name, status="needs_action", description="", title=None):
     return {
-        "title": name,
+        "title": name if title is None else title,
         "name": name,
         "status": status,
         "description": description,
@@ -597,8 +598,6 @@ def test_snapshot_keeps_reverse_parsed_title_identity(syncer):
     assert set(aligned) == {key}
     assert aligned[key]["name"] == "Test"
     assert aligned[key]["description"] == "1"
-
-
 def test_parse_details_capable_list_splits_title_when_native_description_is_empty(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
@@ -614,11 +613,12 @@ def test_parse_details_capable_list_splits_title_when_native_description_is_empt
 
 
 
-def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
+def test_snapshot_does_not_override_configured_parser_on_details_capable_list(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
-    key = _identity("Eier - 6", "")
-    syncer._snapshot = {key: item("Eier - 6")}
+    old_key = _identity("Eier - 6", "")
+    parsed_key = _identity("Eier", "6")
+    syncer._snapshot = {old_key: item("Eier - 6")}
 
     aligned = syncer._align_items_to_snapshot(
         "todo.a",
@@ -628,9 +628,9 @@ def test_snapshot_preserves_title_only_name_on_details_capable_list(syncer):
         ),
     )
 
-    assert set(aligned) == {key}
-    assert aligned[key]["name"] == "Eier - 6"
-    assert aligned[key]["description"] == ""
+    assert set(aligned) == {parsed_key}
+    assert aligned[parsed_key]["name"] == "Eier"
+    assert aligned[parsed_key]["description"] == "6"
 
 
 def test_native_description_takes_precedence_over_title_parsing_and_snapshot(syncer):
@@ -1195,10 +1195,8 @@ async def test_sync_continues_after_write_failure_and_preserves_only_failed_snap
     syncer._snapshot = dict(old_items)
     syncer._fetch = AsyncMock(
         side_effect=[
-            [{"summary": "Wasser", "status": "needs_action", "description": ""}],
-            [
-                {"summary": name, "status": "needs_action", "description": ""}
-                for name in ("Milch", "Brot", "Wasser")
+            [{"summary": "Wasser", "status": "needs_action", "description": ""}],            [
+                {"summary": name, "status": "needs_action", "description": ""}                for name in ("Milch", "Brot", "Wasser")
             ],
         ]
     )
@@ -1905,7 +1903,7 @@ def test_duplicate_cleanup_parses_title_only_titles_when_counterpart_supports_de
     assert syncer._duplicate_cleanup_plan("todo.b", raw) == ["two"]
 
 
-def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):
+def test_duplicate_cleanup_uses_configured_parser_despite_whole_title_snapshot(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda _entity_id: True
     syncer._snapshot = {
@@ -1916,7 +1914,7 @@ def test_duplicate_cleanup_preserves_snapshot_known_whole_title(syncer):
         {"summary": "Pizza", "description": "Four Cheese", "status": "needs_action", "uid": "separate-details"},
     ]
 
-    assert syncer._duplicate_cleanup_plan("todo.a", raw) == []
+    assert syncer._duplicate_cleanup_plan("todo.a", raw) == ["separate-details"]
 
 
 @pytest.mark.asyncio
@@ -2004,3 +2002,486 @@ async def test_duplicate_cleanup_does_not_propagate_removal_but_later_removal_do
     )
     assert _identity("Salz", "") not in syncer._snapshot
     assert _identity("Brot", "") in syncer._snapshot
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "title", "expected_name", "expected_description", "normalizes"),
+    [
+        (TITLE_SPLIT_MODE_LEGACY, "Pizza - Salami", "Pizza", "- Salami", True),
+        (TITLE_SPLIT_MODE_HYPHEN, "Pizza - Salami", "Pizza", "Salami", True),
+        (TITLE_SPLIT_MODE_COLON, "Pizza : Salami", "Pizza", "Salami", True),
+        (TITLE_SPLIT_MODE_NONE, "Pizza - Salami", "Pizza - Salami", "", False),
+    ],
+)
+async def test_normalize_split_titles_uses_configured_parser(
+    syncer, mode, title, expected_name, expected_description, normalizes
+):
+    syncer.title_split_mode = mode
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": title,
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    refreshed = [{
+        "summary": expected_name,
+        "description": expected_description,
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=refreshed)
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    if normalizes:
+        assert result == refreshed
+        syncer._call.assert_awaited_once_with(
+            "update_item",
+            {
+                "entity_id": "todo.a",
+                "item": "provider-item",
+                "rename": expected_name,
+                "description": expected_description,
+            },
+        )
+        syncer._fetch.assert_awaited_once_with("todo.a")
+    else:
+        assert result is raw
+        syncer._call.assert_not_awaited()
+        syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_never_overwrites_native_description(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "Extra Käse",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_skips_missing_uid_when_new_title_collides(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+        {
+            "summary": "Pizza",
+            "description": "4 Käse",
+            "status": "needs_action",
+        },
+    ]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_skips_duplicate_identity_without_unique_uid(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+        {
+            "summary": "Pizza - Salami",
+            "description": "",
+            "status": "needs_action",
+        },
+    ]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_can_use_unique_summary_without_uid(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+    }]
+    refreshed = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=refreshed)
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result == refreshed
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": "todo.a",
+            "item": "Pizza - Salami",
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("split_entity", ["todo.a", "todo.b"])
+async def test_sync_normalizes_split_titles_on_either_list_without_recreating_items(
+    syncer, split_entity
+):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    split_uid = f"{split_entity}-uid"
+    split_raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": split_uid,
+    }]
+    normalized_raw = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": split_uid,
+    }]
+    other_raw = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "other-list-uid",
+    }]
+    if split_entity == "todo.a":
+        raw_a, raw_b = split_raw, other_raw
+        normalized_a, normalized_b = normalized_raw, other_raw
+    else:
+        raw_a, raw_b = other_raw, split_raw
+        normalized_a, normalized_b = other_raw, normalized_raw
+
+    syncer._fetch = AsyncMock(
+        side_effect=[raw_a, raw_b, normalized_raw, normalized_a, normalized_b]
+    )
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync("todo.a")
+
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": split_entity,
+            "item": split_uid,
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+    key = _identity("Pizza", "Salami")
+    assert syncer._snapshot == {key: item("Pizza", description="Salami")}
+    syncer._apply.assert_not_awaited()
+
+    # A second run sees the normalized provider record and performs no extra write.
+    await syncer._sync("todo.b")
+
+    syncer._call.assert_awaited_once()
+    syncer._apply.assert_not_awaited()
+    assert syncer._snapshot == {key: item("Pizza", description="Salami")}
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_wraps_provider_write_failure(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock(side_effect=RuntimeError("provider write failed"))
+    syncer._fetch = AsyncMock()
+
+    with pytest.raises(_TitleNormalizationError, match="normalization_write_failed"):
+        await syncer._normalize_split_titles("todo.a", raw)
+
+    syncer._call.assert_awaited_once()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_does_not_change_title_only_list(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: False
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock()
+
+    result = await syncer._normalize_split_titles("todo.a", raw)
+
+    assert result is raw
+    syncer._call.assert_not_awaited()
+    syncer._fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_normalized_identity_snapshot_survives_restart(syncer, hass):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    split_raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "list-a-uid",
+    }]
+    normalized_a = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "list-a-uid",
+    }]
+    normalized_b = [{
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "list-b-uid",
+    }]
+    syncer._fetch = AsyncMock(side_effect=[split_raw, normalized_b, normalized_a])
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync("todo.a")
+
+    key = _identity("Pizza", "Salami")
+    expected_snapshot = {key: item("Pizza", description="Salami")}
+    assert syncer._snapshot == expected_snapshot
+    stored_data = syncer._store_data()
+
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda _entity_id: True
+    restarted._fetch = AsyncMock(side_effect=[normalized_a, normalized_b])
+    restarted._call = AsyncMock()
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync("todo.a")
+
+    assert restarted._snapshot == expected_snapshot
+    restarted._call.assert_not_awaited()
+    restarted._apply.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("details_entity", ["todo.a", "todo.b"])
+async def test_mixed_capability_pair_keeps_one_identity_across_syncs_and_restart(
+    syncer, hass, details_entity
+):
+    """A title-only serialization and native details are the same logical item."""
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    title_only_entity = "todo.b" if details_entity == "todo.a" else "todo.a"
+    syncer._supports_description = lambda entity_id: entity_id == details_entity
+
+    combined = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": f"{title_only_entity}-uid",
+    }
+    split_before = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": f"{details_entity}-uid",
+    }
+    split_after = {
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": f"{details_entity}-uid",
+    }
+    raw_a = [split_before] if details_entity == "todo.a" else [combined]
+    raw_b = [split_before] if details_entity == "todo.b" else [combined]
+    normalized_a = [split_after] if details_entity == "todo.a" else [combined]
+    normalized_b = [split_after] if details_entity == "todo.b" else [combined]
+
+    # Simulate an existing snapshot that stored this item as one opaque title.
+    old_key = _identity("Pizza - Salami", "")
+    syncer._snapshot = {old_key: item("Pizza - Salami")}
+    syncer._fetch = AsyncMock(
+        side_effect=[
+            raw_a,
+            raw_b,
+            [split_after],
+            normalized_a,
+            normalized_b,
+        ]
+    )
+    syncer._call = AsyncMock()
+    syncer._apply = AsyncMock()
+
+    await syncer._sync(details_entity)
+
+    key = _identity("Pizza", "Salami")
+    expected_title = "Pizza" if details_entity == "todo.a" else "Pizza - Salami"
+    expected_snapshot = {
+        key: item("Pizza", description="Salami", title=expected_title)
+    }
+    assert syncer._snapshot == expected_snapshot
+    syncer._call.assert_awaited_once_with(
+        "update_item",
+        {
+            "entity_id": details_entity,
+            "item": f"{details_entity}-uid",
+            "rename": "Pizza",
+            "description": "Salami",
+        },
+    )
+    syncer._apply.assert_not_awaited()
+
+    # Repeated sync must keep the title-only serialization paired with the
+    # native description without rewriting either provider item.
+    await syncer._sync(title_only_entity)
+    assert syncer._snapshot == expected_snapshot
+    syncer._call.assert_awaited_once()
+    syncer._apply.assert_not_awaited()
+
+    # The normalized identity must also survive loading the persisted snapshot.
+    stored_data = syncer._store_data()
+    entry = MockConfigEntry(
+        domain="todo_sync",
+        data={CONF_LIST_A: "todo.a", CONF_LIST_B: "todo.b"},
+        options={CONF_TITLE_SPLIT_MODE: TITLE_SPLIT_MODE_HYPHEN},
+    )
+    restarted = TodoSyncer(hass, entry)
+    restarted._store._store.async_load = AsyncMock(return_value=stored_data)
+    restarted._store._store.async_save = AsyncMock()
+    restarted._store._store.async_delay_save = Mock()
+    restarted._schedule = Mock()
+    restarted._supports_description = lambda entity_id: entity_id == details_entity
+    restarted._fetch = AsyncMock(side_effect=[normalized_a, normalized_b])
+    restarted._call = AsyncMock()
+    restarted._apply = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.todo_sync.syncer.async_track_state_change_event",
+            return_value=lambda: None,
+        ),
+        patch(
+            "custom_components.todo_sync.syncer.async_track_time_interval",
+            return_value=lambda: None,
+        ),
+    ):
+        await restarted.async_start()
+
+    await restarted._sync(details_entity)
+
+    assert restarted._snapshot == expected_snapshot
+    restarted._call.assert_not_awaited()
+    restarted._apply.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("details_entity", "source_entity"),
+    [
+        ("todo.a", "todo.a"),
+        ("todo.a", "todo.b"),
+        ("todo.b", "todo.a"),
+        ("todo.b", "todo.b"),
+    ],
+)
+async def test_mixed_capability_pair_copies_new_items_in_both_directions(
+    syncer, details_entity, source_entity
+):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    destination = "todo.b" if source_entity == "todo.a" else "todo.a"
+    syncer._supports_description = lambda entity_id: entity_id == details_entity
+
+    detail_item = {
+        "summary": "Pizza",
+        "description": "Salami",
+        "status": "needs_action",
+        "uid": "details-source-uid",
+    }
+    title_item = {
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "title-source-uid",
+    }
+    source_item = detail_item if source_entity == details_entity else title_item
+    raw_a = [source_item] if source_entity == "todo.a" else []
+    raw_b = [source_item] if source_entity == "todo.b" else []
+
+    syncer._fetch = AsyncMock(side_effect=[raw_a, raw_b])
+    syncer._call = AsyncMock()
+
+    await syncer._sync(source_entity)
+
+    expected_title = "Pizza" if destination == details_entity else "Pizza - Salami"
+    expected_data = {"entity_id": destination, "item": expected_title}
+    if destination == details_entity:
+        expected_data["description"] = "Salami"
+    syncer._call.assert_awaited_once_with("add_item", expected_data)
+    expected_source_title = "Pizza" if source_entity == details_entity else "Pizza - Salami"
+    assert syncer._snapshot == {
+        _identity("Pizza", "Salami"): item(
+            "Pizza", description="Salami", title=expected_source_title
+        )
+    }

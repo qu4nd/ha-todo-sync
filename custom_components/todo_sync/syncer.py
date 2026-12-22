@@ -73,6 +73,15 @@ class _DuplicateCleanupError(Exception):
         self.reason = reason
 
 
+class _TitleNormalizationError(Exception):
+    """Raised when an in-place title normalization cannot be completed safely."""
+
+    def __init__(self, entity_id: str, reason: str) -> None:
+        super().__init__(reason)
+        self.entity_id = entity_id
+        self.reason = reason
+
+
 class _InvalidItemIdentityError(ValueError):
     """Raised when provider data cannot produce a safe, stable item identity."""
 
@@ -365,6 +374,21 @@ class TodoSyncer:
                 )
                 if err.reason != "duplicate_without_unique_uid":
                     self._schedule_retry(trigger, "duplicate_cleanup_failure")
+            except _TitleNormalizationError as err:
+                _LOGGER.error(
+                    "sync_event=title_normalization_failed "
+                    "category=title_normalization_failure "
+                    "list=%s reason=%s",
+                    self._list_side(err.entity_id),
+                    err.reason,
+                )
+                await self._set_status(
+                    SyncState.ERROR,
+                    last_error=self._now(),
+                    last_error_type="TitleNormalizationError",
+                    synced_items=0,
+                )
+                self._schedule_retry(trigger, "title_normalization_failure")
             except _InvalidItemIdentityError as err:
                 _LOGGER.error(
                     "sync_event=invalid_identity category=invalid_identity "
@@ -443,13 +467,6 @@ class TodoSyncer:
     def _duplicate_cleanup_plan(self, entity_id: str, raw: list[dict]) -> list[str]:
         """Return the UIDs of extra open occurrences, grouped by logical identity."""
         should_split = self._should_split_title(entity_id)
-        # Snapshot-known names originating from a title-only list must stay whole
-        # on a details-capable list, even if they contain the configured separator.
-        known_whole_titles = {
-            snapshot_item["name"]
-            for snapshot_item in self._snapshot.values()
-            if snapshot_item["status"] == OPEN and not snapshot_item["description"]
-        }
         groups: dict[ItemKey, list[dict]] = {}
         uid_counts: dict[str, int] = {}
         for item in raw:
@@ -469,9 +486,9 @@ class TodoSyncer:
             if not isinstance(description, str):
                 raise _InvalidItemIdentityError(entity_id, "invalid_description")
             name, details = summary.strip(), description.strip()
-            # A title-only list may use the parser only when its paired list
-            # explicitly supports separate descriptions.
-            if should_split and not details and name not in known_whole_titles:
+            # The configured parser is authoritative for this list pair.
+            # A prior snapshot must not override an explicit separator.
+            if should_split and not details:
                 name, details = self._split_title(name)
             if name:
                 groups.setdefault(_identity(name, details), []).append(item)
@@ -899,20 +916,18 @@ class TodoSyncer:
                         item["name"] == snapshot_item["name"]
                         and item["description"] == snapshot_item["description"]
                     )
-                    # A title-only source is intentionally treated as one name.
-                    # If that exact name was already synchronized to this list,
-                    # preserve it even when the configured title parser would
-                    # otherwise interpret its punctuation as a details separator.
-                    or (
-                        not snapshot_item["description"]
-                        and item["title"] == snapshot_item["name"]
-                        and (
-                            not item["description"]
-                            or item["name"] != item["title"]
-                        )
-                    )
                 ]
             else:
+                # A serialized title that matches the configured parser is the
+                # same logical (name, description) identity as its parsed form.
+                # Do not pin it to an older snapshot key that stored it as a
+                # whole title; let the normalized identity replace that baseline.
+                if (
+                    self._should_split_title(entity_id)
+                    and not snapshot_item["description"]
+                    and self._split_title(snapshot_item["name"])[1]
+                ):
+                    continue
                 expected_title = self._title(
                     entity_id,
                     snapshot_item["name"],
@@ -953,6 +968,133 @@ class TodoSyncer:
             aligned[snapshot_key] = current
 
         return aligned
+
+    async def _normalize_split_titles(
+        self, entity_id: str, raw: list[dict]
+    ) -> list[dict]:
+        """Normalize safely addressable parsed titles in place on lists with details."""
+        if self._supports_description(entity_id) is not True:
+            return raw
+
+        # Validate the complete provider response before making any writes. Parsing
+        # remains the single source of truth for the configured mode and native
+        # descriptions always take precedence.
+        self._parse(entity_id, raw)
+        if not self._should_split_title(entity_id):
+            return raw
+
+        uid_counts: dict[str, int] = {}
+        summary_counts: dict[str, int] = {}
+        identity_counts: dict[ItemKey, int] = {}
+        candidates: list[tuple[dict, str, str]] = []
+
+        for item in raw:
+            uid = item.get("uid")
+            if isinstance(uid, str) and uid:
+                uid_counts[uid] = uid_counts.get(uid, 0) + 1
+
+            summary = item.get("summary")
+            if isinstance(summary, str):
+                title = summary.strip()
+                summary_counts[title] = summary_counts.get(title, 0) + 1
+            else:
+                continue
+
+            if item.get("status") != OPEN:
+                continue
+
+            native_description = (item.get("description") or "").strip()
+            if native_description:
+                name, description = title, native_description
+            else:
+                name, description = self._split_title(title)
+
+            if not name:
+                continue
+            key = _identity(name, description)
+            identity_counts[key] = identity_counts.get(key, 0) + 1
+
+            # Only separator/legacy parsing of a title with no native description
+            # is eligible for normalization. Existing native descriptions are never
+            # reinterpreted or overwritten.
+            if not native_description and description and name != title:
+                candidates.append((item, name, description))
+
+        if not candidates:
+            return raw
+
+        target_name_counts: dict[str, int] = {}
+        for _item, name, _description in candidates:
+            target_name_counts[name] = target_name_counts.get(name, 0) + 1
+
+        updates: list[tuple[str, str, str, str | None]] = []
+        for item, name, description in candidates:
+            title = item["summary"].strip()
+            key = _identity(name, description)
+            if identity_counts.get(key) != 1:
+                # Another active item already represents this identity. Do not
+                # collapse or rewrite ambiguous entries.
+                continue
+
+            uid = item.get("uid")
+            if isinstance(uid, str) and uid:
+                if uid_counts.get(uid) != 1:
+                    continue
+                address = uid
+                stable_uid: str | None = uid
+            else:
+                # A summary fallback is safe only when the old title is unique and
+                # the new title will also remain unique for future provider writes.
+                if (
+                    summary_counts.get(title, 0) != 1
+                    or summary_counts.get(name, 0) != 0
+                    or target_name_counts.get(name, 0) != 1
+                ):
+                    continue
+                address = title
+                stable_uid = None
+            updates.append((address, name, description, stable_uid))
+
+        if not updates:
+            return raw
+
+        try:
+            for address, name, description, _uid in updates:
+                await self._call(
+                    "update_item",
+                    {
+                        "entity_id": entity_id,
+                        "item": address,
+                        "rename": name,
+                        "description": description,
+                    },
+                )
+            refreshed = await self._fetch(entity_id)
+        except Exception as err:  # noqa: BLE001
+            raise _TitleNormalizationError(entity_id, "normalization_write_failed") from err
+
+        for _address, name, description, uid in updates:
+            if uid is not None:
+                matches = [item for item in refreshed if item.get("uid") == uid]
+            else:
+                matches = [
+                    item for item in refreshed
+                    if item.get("summary") == name
+                    and (item.get("description") or "").strip() == description
+                ]
+            if (
+                len(matches) != 1
+                or matches[0].get("summary") != name
+                or (matches[0].get("description") or "").strip() != description
+            ):
+                raise _TitleNormalizationError(entity_id, "normalization_not_reflected")
+
+        _LOGGER.debug(
+            "sync_event=titles_normalized category=title_normalization list=%s count=%d",
+            self._list_side(entity_id),
+            len(updates),
+        )
+        return refreshed
 
     def _prepare_items(
         self, raw_a: list[dict], raw_b: list[dict]
@@ -1098,6 +1240,11 @@ class TodoSyncer:
             duplicates_b = self._duplicate_cleanup_plan(self.b, raw_b)
             raw_a = await self._cleanup_duplicate_uids(self.a, raw_a, duplicates_a)
             raw_b = await self._cleanup_duplicate_uids(self.b, raw_b, duplicates_b)
+
+        # Normalize parsed titles before building the shared identities and snapshot.
+        # Each provider is updated in place using its own UID (or a unique safe title).
+        raw_a = await self._normalize_split_titles(self.a, raw_a)
+        raw_b = await self._normalize_split_titles(self.b, raw_b)
         items_a, items_b = self._prepare_items(raw_a, raw_b)
 
         # A completely empty list can be a transient provider/API read failure.
