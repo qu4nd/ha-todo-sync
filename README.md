@@ -71,18 +71,18 @@ Lists can support separate details or store only a single title. This is a capab
 
 A native, non-empty description always takes precedence over title parsing. Compact or partially spaced separators are not guessed; names such as \`low-fat milk\` and \`AC:DC\` remain intact. Both parts must be non-empty for a split to be accepted.
 
-A list without separate-description support always contributes its complete title as one name. The integration does not infer details from arbitrary titles on such a list. When sending an item with a name and description to a list without details, To-do Sync serializes both into one title using the configured separator (or a space in Legacy/No split mode). When that exact title is later read back, the saved synchronization snapshot restores the original name/details pair. A title-only item that is not known to the snapshot remains one complete name when synchronized to a details-capable list.
+A list without separate-description support normally contributes its complete title as one name. When its counterpart supports separate descriptions, the configured title-parsing mode is also applied to title-only input from that list, provided the native description is empty (as it is for title-only lists). This allows manually entered titles such as `Test - 1` to synchronize as name `Test` with details `1`. If neither list supports separate descriptions, titles remain whole. Unknown capability metadata is treated conservatively and does not enable parsing.
 
 The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
 
 
-The examples below illustrate all four combinations of list capabilities. Parsing is applied only when the source list explicitly supports separate descriptions and its native description is empty. A list without description support contributes its complete title as one name.
+The examples below illustrate all four combinations of list capabilities. Parsing is applied when the source list supports separate descriptions, or when a title-only source is paired with a list that supports separate descriptions. The native description must be empty. If neither list supports separate descriptions, the complete title remains one name.
 
 | Source list | Destination list | Input | Result |
 | :--- | :--- | :--- | :--- |
 | With details | With details | Name `Eggs`, details `6` | Name `Eggs`, details `6` |
 | With details | Without details | Name `Eggs`, details `6` | One title: `Eggs - 6` (Hyphen mode) |
-| Without details | With details | Title `Eggs - 6` | Name `Eggs - 6`, no details; the title is not guessed apart |
+| Without details | With details | Title `Eggs - 6` | Name `Eggs`, details `6` (Hyphen mode) |
 | Without details | Without details | Title `Eggs - 6` | Title remains `Eggs - 6` |
 
 For a list with description support, the selected mode controls title-only input when the native description is empty:
@@ -98,7 +98,7 @@ A native, non-empty description always takes precedence over parsing. For exampl
 
 When a name/details pair is sent to a list without description support, the pair is serialized into one title. The saved synchronization snapshot restores the original pair when that exact title is read back. This also protects a title-only item such as `Pizza - Four Cheese`: if the snapshot knows it as a complete name with no details, it is not reinterpreted as a name/details pair on the return trip. Items with the same name and different details, such as `Pizza` / `Four Cheese` and `Pizza` / `Four Seasons`, remain distinct.
 
-If Home Assistant does not explicitly advertise description support for a list, To-do Sync does not parse titles from that list. The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
+If Home Assistant does not explicitly advertise description support for either list, To-do Sync does not parse titles from either list. The mode is selected during setup and cannot be changed later. To use another mode, remove the config entry and set it up again; the integration starts with a fresh synchronization snapshot. The lists themselves are not deleted, but their contents are reconciled using the newly selected interpretation. Review both lists before enabling synchronization again.
 
 ---
 
