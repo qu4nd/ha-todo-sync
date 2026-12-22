@@ -1276,7 +1276,7 @@ class TodoSyncer:
                     value = candidate.get(field)
                     if isinstance(value, str) and value:
                         safe_message = safe_message.replace(value, "[redacted]")
-            safe_message = safe_message[:200]
+            safe_message = " ".join(safe_message.split())[:200]
             if isinstance(err, _UnsupportedTodoOperationError):
                 _LOGGER.error(
                     "sync_event=write_failed category=unsupported_operation "
