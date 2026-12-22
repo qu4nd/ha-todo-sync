@@ -1793,9 +1793,11 @@ async def test_duplicate_cleanup_completes_extra_exact_matches_by_uid(syncer):
         {"summary": "Pizza", "description": "4 Stagioni", "status": "needs_action", "uid": "pizza-b"},
     ]
     refreshed = [raw[0], *raw[3:]]
-    syncer._call = AsyncMock()    syncer._fetch = AsyncMock(return_value=refreshed)
+    syncer._call = AsyncMock()
+    syncer._fetch = AsyncMock(return_value=refreshed)
 
-    plan = syncer._duplicate_cleanup_plan("todo.a", raw)    result = await syncer._cleanup_duplicate_uids("todo.a", raw, plan)
+    plan = syncer._duplicate_cleanup_plan("todo.a", raw)
+    result = await syncer._cleanup_duplicate_uids("todo.a", raw, plan)
 
     assert plan == ["complete", "complete-2"]
     assert [call.args for call in syncer._call.await_args_list] == [
