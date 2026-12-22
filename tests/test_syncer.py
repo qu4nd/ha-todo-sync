@@ -25,6 +25,7 @@ from custom_components.todo_sync.syncer import (
     _DuplicateCleanupError,
     _InvalidItemIdentityError,
     _TodoListReadError,
+    _TitleNormalizationError,
     _UnsupportedTodoOperationError,
     _identity,
 )
@@ -2219,3 +2220,23 @@ async def test_sync_normalizes_split_titles_on_either_list_without_recreating_it
     syncer._call.assert_awaited_once()
     syncer._apply.assert_not_awaited()
     assert syncer._snapshot == {key: item("Pizza", description="Salami")}
+
+
+@pytest.mark.asyncio
+async def test_normalize_split_titles_wraps_provider_write_failure(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
+    syncer._supports_description = lambda _entity_id: True
+    raw = [{
+        "summary": "Pizza - Salami",
+        "description": "",
+        "status": "needs_action",
+        "uid": "provider-item",
+    }]
+    syncer._call = AsyncMock(side_effect=RuntimeError("provider write failed"))
+    syncer._fetch = AsyncMock()
+
+    with pytest.raises(_TitleNormalizationError, match="normalization_write_failed"):
+        await syncer._normalize_split_titles("todo.a", raw)
+
+    syncer._call.assert_awaited_once()
+    syncer._fetch.assert_not_awaited()
