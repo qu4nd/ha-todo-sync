@@ -516,6 +516,30 @@ def test_parse_title_only_list_does_not_use_legacy_whitespace_split(syncer):
     assert set(parsed) == {_identity("Pizza 4 Käse", "")}
 
 
+def test_parse_title_only_list_splits_colon_when_other_list_supports_descriptions(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_COLON
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test : 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test", "1")}
+
+
+def test_parse_title_only_list_does_not_split_in_no_split_mode(syncer):
+    syncer.title_split_mode = TITLE_SPLIT_MODE_NONE
+    syncer._supports_description = lambda entity_id: entity_id == "todo.a"
+
+    parsed = syncer._parse(
+        "todo.b",
+        [{"summary": "Test - 1", "description": "", "status": "needs_action"}],
+    )
+
+    assert set(parsed) == {_identity("Test - 1", "")}
+
+
 def test_parse_title_only_list_keeps_title_when_other_list_has_unknown_capabilities(syncer):
     syncer.title_split_mode = TITLE_SPLIT_MODE_HYPHEN
     syncer._supports_description = lambda entity_id: None
