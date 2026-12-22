@@ -26,6 +26,7 @@ from custom_components.todo_sync.syncer import (
     _InvalidItemIdentityError,
     _TodoListReadError,
     _TitleNormalizationError,
+    _TodoServiceCallError,
     _UnsupportedTodoOperationError,
     _identity,
 )
@@ -2551,3 +2552,21 @@ async def test_mixed_capability_pair_copies_new_items_in_both_directions(
             "Pizza", description="Salami", title=expected_source_title
         )
     }
+
+@pytest.mark.asyncio
+async def test_call_wraps_provider_failure_with_service_operation(syncer):
+    with patch.object(
+        type(syncer.hass.services),
+        "async_call",
+        autospec=True,
+        side_effect=RuntimeError("provider rejected update"),
+    ):
+        with pytest.raises(_TodoServiceCallError) as exc_info:
+            await syncer._call(
+                "update_item",
+                {"entity_id": "todo.a", "item": "milk-uid"},
+            )
+
+    assert exc_info.value.service == "update_item"
+    assert isinstance(exc_info.value.cause, RuntimeError)
+    assert str(exc_info.value) == "provider rejected update"
